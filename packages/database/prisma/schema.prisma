@@ -1,0 +1,139 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+}
+
+// A human being using the app which is core identity, authentication, and profile management
+
+model User {
+  id String @id @default(cuid()) // primary keys  are collision-resistant, URL-safe, and shorter than UUIDv4 used for API routing, external identifiers.
+
+  // name and email is normalized identity for display, login, notifications.
+
+  name  String
+  email String @unique // prevents duplicate accounts with the same email.
+
+  // id is immutable and email must remain unique.
+
+  emailVerified Boolean @default(false) // Prevents spam/abuse by ensuring email ownership which is gating features (e.g., creating workspaces).
+
+  image String? // URL to avatar used for User Interface profile display
+
+  passwordHash String? @db.Text // Bcrypt/Argon2 hash: Text allows long hashes used for credential login (null if OAuth only).
+
+  // Platform-level admin controls for moderation, restricting abusive users.
+
+  role       String    @default("USER")
+  banned     Boolean   @default(false)
+  banReason  String?   @db.Text
+  banExpires DateTime? @db.Timestamptz(3)
+
+  // For Audit trail where Timestamptz handles timezones and (3) gives ms precision.
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  accounts Account[]
+  sessions Session[]
+
+  @@index([createdAt]) // Sorting users by "Newest" and also B-Tree makes this O(log N) but its tradeoff is slight write overhead.
+
+  @@map("users")
+}
+
+// Auth mechanisms which handles credentials, OAuth (GitHub/Google), magic links, and session tracking securely.
+
+model Session {
+  id String @id @default(cuid())
+
+  token String @unique // Secure and random session identifier which is in cookie/Header usef for auth validation and also ensures session tokens are globally unique for fast, secure lookups.
+
+  // token is the actual secret used for auth and id is for internal DB relations.
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Security context used for detecting suspicious logins, device management.
+
+  ipAddress String?
+  userAgent String?
+
+  expiresAt DateTime @db.Timestamptz(3) // Forces re-authentication enables auto-logout, security compliance.
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId]) // "Get all sessions for User X" which is crucial for login/device management but tradeoff is having a storage cost.
+
+  @@index([expiresAt]) // helping in cleanup jobs, Cron jobs run DELETE WHERE expiresAt < now() for orphaned and past stale/unused sessions. Index makes this lightning fast.
+
+  @@map("sessions")
+}
+
+model Account {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // OAuth provider (e.g., 'github') ID and their user ID which helps in linking external identities.
+
+  accountId  String
+  providerId String
+
+  // Namespaced provider identity (e.g. "local:credential", "google:<issuer-url>")
+  // that better-auth uses, together with accountId, to look up the owning
+  // account. Required since better-auth 1.7 to prevent account takeover via
+  // provider/issuer spoofing.
+  issuer String @db.Text
+
+  // OAuth tokens which used for calling external APIs on behalf of the user
+
+  accessToken  String? @db.Text
+  refreshToken String? @db.Text
+
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+
+  scope    String?
+  idToken  String? @db.Text
+  password String? @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([providerId, accountId]) // Prevents linking the same OAuth account to multiple internal users.
+
+  @@index([issuer, accountId]) // better-auth's findAccountByKey/findAccountOwnerByKey lookup path.
+
+  @@index([userId]) // "Get all accounts for User X". Crucial for login/device management but tradeoff is having a storage cost.
+
+  @@map("accounts")
+}
+
+model Verification {
+  id String @id @default(cuid())
+
+  // core identifier of the user which is email and value is token helps in password resets, email verification flows.
+
+  identifier String
+  value      String
+  type       String @default("email_verification") // "email_verification" or "password_reset"
+
+  expiresAt DateTime @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([identifier, type])
+  @@index([identifier])
+  @@index([type])
+  @@index([expiresAt])
+  @@map("verifications")
+}
+
