@@ -1,4 +1,4 @@
-# CollabX (LokNiti)
+# LokNiti
 
 A Turborepo monorepo containing a Next.js frontend, an Express API, and a shared Prisma/PostgreSQL data layer, with a full authentication system already wired up via [better-auth](https://www.better-auth.com/).
 
