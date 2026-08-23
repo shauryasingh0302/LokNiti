@@ -1,4 +1,4 @@
-# Contributing to CollabX (LokNiti)
+# Contributing to LokNiti
 
 This guide covers how to work inside this Turborepo. For first-time setup (install, `.env`, database), see [README.md](./README.md) first — this file assumes you already have `npm run dev` working.
 
