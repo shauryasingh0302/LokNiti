@@ -2,7 +2,7 @@
 
 A Turborepo monorepo containing a Next.js frontend, an Express API, and a shared Prisma/PostgreSQL data layer, with a full authentication system already wired up via [better-auth](https://www.better-auth.com/).
 
-The repository name on disk is `LokNiti`; the app itself, Docker container, and package names all use `collabx` / `CollabX`. `documents/PRD.md` describes the longer-term product vision (a civic issue-reporting platform); the code currently implements the foundation for that — auth, database schema, and app shell — not the issue-feed features yet.
+The repository name on disk is `LokNiti`; the app itself, Docker container, and packages. `documents/PRD.md` describes the longer-term product vision (a civic issue-reporting platform); the code currently implements the foundation for that — auth, database schema, and app shell — not the issue-feed features yet.
 
 ## What's implemented
 
