@@ -16,3 +16,4 @@ frontend/dist/
 *.tar.gz
 .DS_Store
 Thumbs.db
+README.MD
