@@ -1,1 +1,0 @@
-"""LokNiti backend package."""
