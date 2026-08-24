@@ -11,7 +11,7 @@ export default defineConfig({
     },
   },
   test: {
-    setupFiles: ["./src/__tests__/setup.ts"],
+    setupFiles: ["./src/tests/helpers/setup.ts"],
     testTimeout: 20000,
     hookTimeout: 20000,
     fileParallelism: false, // Tests share one Postgres database and mutate global auth config (rate limiting), so files must not run concurrently against it.

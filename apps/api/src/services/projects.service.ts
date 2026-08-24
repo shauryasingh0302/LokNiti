@@ -25,7 +25,7 @@ export async function createProject(
     if (challenge.status !== "verified" && challenge.status !== "matched") {
       throw new ConflictError("Only verified challenges can be claimed");
     }
-    if (await projectExistsForChallenge(input.challenge_id)) {
+    if (await tx.project.findUnique({ where: { challengeId: input.challenge_id } })) {
       throw new ConflictError("Challenge has already been claimed");
     }
 

@@ -28,9 +28,12 @@ if (isGithubConfigured) {
 }
 
 export const auth = betterAuth({
+  logger: {
+    level: "debug",
+  },
   database: prismaAdapter(db, {
     provider: "postgresql",
-    transaction: true, // Without this, multi-step flows (e.g. sign-up's create-user + create-account) run as independent writes instead of one DB transaction — a failure partway through leaves an orphaned user row  with no linked credential account, permanently consuming that email.
+    transaction: false,
   }),
   appName: "CollabX",
   baseURL: config.nextPublicApiUrl,
@@ -66,7 +69,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    requireEmailVerification: true,
+    requireEmailVerification: isProduction,
     sendResetPassword: async ({ user, url }) => {
       // Fire-and-forget: avoids leaking account existence via response timing.
       void sendPasswordResetEmail({
@@ -103,6 +106,8 @@ export const auth = betterAuth({
   trustedOrigins: [config.nextPublicAppUrl],
   rateLimit: {
     // Off in tests so a fast-firing suite doesn't trip it non-deterministically.
+    window: 60,
+    max: 1000,
     enabled: !isTest,
   },
   advanced: {

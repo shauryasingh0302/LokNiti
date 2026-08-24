@@ -38,7 +38,17 @@ export default async function Home() {
 
   return (
     <div className="w-full">
-      <section className="border-b bg-black px-6 py-24 text-white md:py-32">
+      <header className="flex w-full items-center justify-end bg-black px-6 pt-6">
+        <Button
+          asChild
+          size="sm"
+          variant="outline"
+          className="rounded-sm border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+        >
+          <Link href="/login">Log In</Link>
+        </Button>
+      </header>
+      <section className="border-b bg-black px-6 pb-24 pt-16 text-white md:pb-32 md:pt-20">
         <div className="mx-auto max-w-4xl text-center">
           <span className="text-sm font-medium uppercase tracking-[0.2em] text-white/50">
             LokNiti

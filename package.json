@@ -14,7 +14,8 @@
 		"dev": "turbo run dev",
 		"db:generate": "turbo run db:generate",
 		"format": "prettier --write \"**/*.{ts,tsx,md}\"",
-		"lint": "turbo run lint"
+		"lint": "turbo run lint",
+		"test": "turbo run test"
 	},
 	"devDependencies": {
 		"pino-pretty": "^13.1.3",

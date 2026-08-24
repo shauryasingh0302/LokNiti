@@ -1,8 +1,8 @@
 {
 	"name": "@repo/database",
 	"version": "1.0.0",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
@@ -19,7 +19,7 @@
 		"format": "prisma format",
 		"lint": "eslint . --max-warnings 0",
 		"studio": "prisma studio",
-    "test:db": "tsx src/test/test-database-connection.ts"
+		"test:db": "tsx src/test/test-database-connection.ts"
 	},
 	"dependencies": {
 		"@prisma/adapter-pg": "^7.8.0",
@@ -28,11 +28,13 @@
 		"pino": "^10.3.1"
 	},
 	"devDependencies": {
+		"@electric-sql/pglite": "^0.4.1",
 		"@repo/eslint-config": "*",
 		"@repo/typescript-config": "*",
 		"@types/node": "^20.19.13",
 		"dotenv": "^16.0.3",
 		"eslint": "^8.57.0",
+		"pglite-prisma-adapter": "^0.7.2",
 		"prisma": "^7.8.0",
 		"rimraf": "^5.0.5",
 		"tsup": "^8.0.2",

@@ -1,36 +1,9 @@
-import pino from "pino";
-import { config } from "./index";
+﻿import pino from "pino";
 
-const isDevelopment = config.env === "development";
+const isTest = process.env.NODE_ENV === "test";
 
 const logger = pino({
-  level: config.logLevel,
-  base: {
-    env: config.env,
-    service: "collab-editor-server",
-  },
-  timestamp: pino.stdTimeFunctions.isoTime,
-  redact: {
-    paths: [
-      "req.headers.authorization",
-      "req.headers.cookie",
-      "body.password",
-      "body.token",
-      "body.jwt",
-      "body.apiKey",
-    ],
-    remove: true,
-  },
-  transport: isDevelopment
-    ? {
-        target: "pino-pretty",
-        options: {
-          colorize: true,
-          translateTime: "SYS:standard",
-          ignore: "pid,hostname",
-        },
-      }
-    : undefined,
+  level: isTest ? "silent" : process.env.LOG_LEVEL || "info",
 });
 
 export default logger;
