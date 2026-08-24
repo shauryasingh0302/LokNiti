@@ -93,7 +93,7 @@ The schema lives in `packages/database/prisma/schema.prisma` and is the single s
    ```
 4. If your change affects auth data (`User`/`Session`/`Account`/`Verification`), also update the test database so `apps/api`'s test suite stays green:
    ```sh
-   npx prisma db push --url postgresql://postgres:postgres@localhost:5432/collab-editor-test
+   npx prisma db push --url postgresql://postgres:postgres@localhost:5432/lokniti-test
    ```
    (run from `packages/database`)
 5. Run `npm run test -w api` and manually exercise the affected auth flow (sign-up, sign-in, reset, etc.) through `apps/web`.

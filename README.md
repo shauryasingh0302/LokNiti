@@ -104,7 +104,7 @@ For local development you can leave every OAuth/email variable unset: sign-up/si
 PostgreSQL runs via Docker using the `pgvector/pgvector:pg17` image (the schema declares the `postgresqlExtensions` preview feature, so don't swap in a plain `postgres` image without adding the extension yourself).
 
 ```sh
-# Start Postgres (container: collab-editor-db, port 5432, db: collab-editor)
+# Start Postgres (container: lokniti-db, port 5432, db: lokniti)
 docker compose up -d
 
 # Generate the Prisma client (outputs to packages/database/src/generated/prisma)
@@ -181,12 +181,12 @@ The API test suite (`apps/api/src/__tests__/auth.test.ts`) hits a **real** Postg
 
 1. Create a separate test database (see the comment in `auth.test.ts`):
    ```sh
-   npx prisma db push --url postgresql://postgres:postgres@localhost:5432/collab-editor-test
+   npx prisma db push --url postgresql://postgres:postgres@localhost:5432/lokniti-test
    ```
    (run from `packages/database`, with the Docker Postgres container already up)
 2. Create `apps/api/.env.test` with at least:
    ```sh
-   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/collab-editor-test
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/lokniti-test
    NODE_ENV=test
    BETTER_AUTH_SECRET=test-secret
    ```
@@ -198,7 +198,7 @@ Tests run with `fileParallelism: false` (vitest.config.ts) because they share on
 
 - **`BETTER_AUTH_SECRET is not set` warning on API start** — expected in dev if you skipped it; sign-up/sign-in still work, but set a real value (`openssl rand -base64 32`) in `apps/api/.env` before anything resembling production.
 - **API crashes/throws on boot with a missing-secret error** — you have `NODE_ENV=production` without `BETTER_AUTH_SECRET` set; the check is intentionally fatal in production.
-- **`docker compose up -d` database name mismatch** — the compose file creates a database named `collab-editor`, matching `apps/api/.env.example` and `packages/database/.env.example`. The root `.env.example`, however, uses `collab_editor` (underscore). Use the hyphenated `collab-editor` from the per-package examples, or your connection will fail with "database does not exist".
+- **`docker compose up -d` database name mismatch** — the compose file creates a database named `lokniti`, matching `apps/api/.env.example` and `packages/database/.env.example`. Make sure your `DATABASE_URL` in both `.env` files uses that same name, or your connection will fail with "database does not exist".
 - **OAuth sign-in button does nothing / errors** — Google/GitHub sign-in only appears if the corresponding client ID *and* secret are both set in `apps/api/.env`; partial config is treated as "not configured".
 - **No emails arrive locally** — expected without `RESEND_API_KEY`; check the API logs for a `"skipping verification email"` / `"skipping password reset email"` warning, which includes the verification/reset URL in non-production so you can complete the flow manually.
 - **`@repo/database` import errors in `apps/web` or `apps/api`** — run `npm run db:generate` first; the Prisma client is generated into `packages/database/src/generated/prisma`, which is gitignored and won't exist on a fresh clone.

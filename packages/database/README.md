@@ -35,7 +35,9 @@ Default export is a singleton `PrismaClient` instance.
 
 Located at `prisma/schema.prisma`. Current models:
 
-- `User` — `id`, `name`, `email` (unique)
+**Auth** (better-auth): `User` (extended with LokNiti `role`/`district`/`institution`/`phone`), `Session`, `Account`, `Verification`.
+
+**LokNiti domain**: `Challenge`, `MediaAsset`, `Project`, `ProjectTask`, `AcademicCreditRecord`, `PriorArtSearch`, `Milestone`, `IndustryContribution`, `IndustryPartner`, `IndustryOffer`, `FundingPledge`, `TrancheRelease`, `ProjectSchemeMatch`, `DeploymentVerificationRecord`, `VerificationOtp`, `NotificationRecord`, `IncubationPackage`, `ProjectMessage`, `AuditEvent` — ported from the former `backend/` FastAPI service's SQLAlchemy models.
 
 ## Example Usage
 
@@ -102,7 +104,7 @@ Compiles TypeScript from `src/` to `dist/`. The generated Prisma client lives in
 **Local Docker example:**
 
 ```sh
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/collab-editor"
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/lokniti"
 ```
 
 ## Folder Structure

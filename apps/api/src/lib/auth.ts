@@ -36,6 +36,33 @@ export const auth = betterAuth({
   baseURL: config.nextPublicApiUrl,
   basePath: "/api/auth",
   secret: config.betterAuthSecret,
+  user: {
+    // Ported from the FastAPI backend's UserRole/UserProfile (see
+    // backend/app/schemas/auth.py). role is deliberately input:false: the
+    // source backend accepted a "requested_role" at sign-up but always
+    // activated the account as "citizen" regardless, requiring separate
+    // elevation — client-settable roles at sign-up would let anyone
+    // self-assign "admin"/"government". district and institution are plain
+    // profile fields, same as the source's SignUpRequest.
+    additionalFields: {
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "citizen",
+        input: false,
+      },
+      district: {
+        type: "string",
+        required: false,
+        input: true,
+      },
+      institution: {
+        type: "string",
+        required: false,
+        input: true,
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

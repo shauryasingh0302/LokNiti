@@ -2,10 +2,16 @@ generator client {
   provider        = "prisma-client"
   output          = "../src/generated/prisma"
   previewFeatures = ["postgresqlExtensions"]
+  // Explicit, not auto-detected: without this the generated client mixes
+  // import.meta.url (ESM-only) with require()/exports (CJS) syntax, which
+  // crashes under plain `node dist/server.js` (works under tsx's more
+  // lenient loader, which is why this only surfaces in production builds).
+  // Both packages/database and apps/api are "type": "commonjs".
+  moduleFormat    = "cjs"
 }
 
 datasource db {
-  provider   = "postgresql"
+  provider = "postgresql"
 }
 
 // A human being using the app which is core identity, authentication, and profile management
@@ -28,10 +34,20 @@ model User {
 
   // Platform-level admin controls for moderation, restricting abusive users.
 
-  role       String    @default("USER")
+  // LokNiti civic role (citizen/faculty/student/industry/panchayat/government/admin),
+  // kept as a lenient string rather than a Prisma enum to match the source
+  // backend's validation style and avoid a breaking migration for existing rows.
+  role       String    @default("citizen")
   banned     Boolean   @default(false)
   banReason  String?   @db.Text
   banExpires DateTime? @db.Timestamptz(3)
+
+  // Ported from the FastAPI backend's UserProfile (district/institution/phone) —
+  // there is deliberately no separate UserProfile table; better-auth's User is
+  // the single identity source per the auth-consolidation decision.
+  district    String? @db.VarChar(80)
+  institution String? @db.VarChar(180)
+  phone       String? @unique @db.VarChar(20)
 
   // For Audit trail where Timestamptz handles timezones and (3) gives ms precision.
 
@@ -41,8 +57,20 @@ model User {
   accounts Account[]
   sessions Session[]
 
-  @@index([createdAt]) // Sorting users by "Newest" and also B-Tree makes this O(log N) but its tradeoff is slight write overhead.
+  // LokNiti domain relations (see below) — each FK that used to point at the
+  // FastAPI backend's user_profiles.id now points here instead.
+  reviewedChallenges    Challenge[]
+  facultyProjects       Project[]
+  industryPartners      IndustryPartner[]
+  approvedTranches      TrancheRelease[]
+  verificationOtps      VerificationOtp[]
+  incubationSubmissions IncubationPackage[]
+  projectMessages       ProjectMessage[]
+  notifications         NotificationRecord[]
 
+  @@index([createdAt]) // Sorting users by "Newest" and also B-Tree makes this O(log N) but its tradeoff is slight write overhead.
+  @@index([district])
+  @@index([institution])
   @@map("users")
 }
 
@@ -69,9 +97,7 @@ model Session {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([userId]) // "Get all sessions for User X" which is crucial for login/device management but tradeoff is having a storage cost.
-
   @@index([expiresAt]) // helping in cleanup jobs, Cron jobs run DELETE WHERE expiresAt < now() for orphaned and past stale/unused sessions. Index makes this lightning fast.
-
   @@map("sessions")
 }
 
@@ -108,11 +134,8 @@ model Account {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([providerId, accountId]) // Prevents linking the same OAuth account to multiple internal users.
-
   @@index([issuer, accountId]) // better-auth's findAccountByKey/findAccountOwnerByKey lookup path.
-
   @@index([userId]) // "Get all accounts for User X". Crucial for login/device management but tradeoff is having a storage cost.
-
   @@map("accounts")
 }
 
@@ -137,3 +160,475 @@ model Verification {
   @@map("verifications")
 }
 
+// ---------------------------------------------------------------------------
+// LokNiti domain models, ported from backend/app/db/base.py (SQLAlchemy).
+// IDs use cuid() (matching User) rather than the source's Postgres UUIDs, so
+// every FK below is a String referencing another model's cuid.
+// ---------------------------------------------------------------------------
+
+model Challenge {
+  id          String @id @default(cuid())
+  reference   String @unique @db.VarChar(24)
+  title       String @db.VarChar(160)
+  description String @db.Text
+  language    String @default("hi") @db.VarChar(20)
+
+  reporterName  String? @map("reporter_name") @db.VarChar(100)
+  reporterPhone String? @map("reporter_phone") @db.VarChar(20)
+
+  district  String @db.VarChar(80)
+  locality  String @db.VarChar(120)
+  latitude  Float?
+  longitude Float?
+
+  mediaUrls Json @default("[]") @map("media_urls")
+
+  status        String @db.VarChar(30)
+  domain        String @db.VarChar(50)
+  priorityScore Int    @map("priority_score")
+  confidence    Float
+
+  duplicateOfId String?     @map("duplicate_of")
+  duplicateOf   Challenge?  @relation("ChallengeDuplicates", fields: [duplicateOfId], references: [id])
+  duplicates    Challenge[] @relation("ChallengeDuplicates")
+
+  needsManualReview Boolean   @default(false) @map("needs_manual_review")
+  reviewReason      String?   @map("review_reason") @db.Text
+  reviewStatus      String    @default("not_required") @map("review_status") @db.VarChar(30)
+  reviewNotes       String?   @map("review_notes") @db.Text
+  reviewedById      String?   @map("reviewed_by")
+  reviewedBy        User?     @relation(fields: [reviewedById], references: [id])
+  reviewedAt        DateTime? @map("reviewed_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  mediaAssets MediaAsset[]
+  project     Project?
+
+  @@index([district])
+  @@index([locality])
+  @@index([status])
+  @@index([domain])
+  @@index([priorityScore])
+  @@index([needsManualReview])
+  @@index([reviewStatus])
+  @@map("challenges")
+}
+
+model MediaAsset {
+  id          String    @id @default(cuid())
+  challengeId String    @map("challenge_id")
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  storagePath String    @map("storage_path") @db.Text
+  mediaType   String    @map("media_type") @db.VarChar(30)
+  contentHash String?   @map("content_hash") @db.VarChar(128)
+
+  exifData Json @default("{}") @map("exif_data")
+
+  authenticityStatus String  @default("pending") @map("authenticity_status") @db.VarChar(30)
+  originalFilename   String? @map("original_filename") @db.VarChar(255)
+  mimeType           String? @map("mime_type") @db.VarChar(120)
+  sizeBytes          Int     @default(0) @map("size_bytes")
+
+  transcriptionStatus String  @default("not_requested") @map("transcription_status") @db.VarChar(40)
+  transcript          String? @db.Text
+  transcriptLanguage  String? @map("transcript_language") @db.VarChar(20)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  deploymentVerifications DeploymentVerificationRecord[]
+
+  @@index([challengeId])
+  @@index([contentHash])
+  @@map("media_assets")
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  challengeId String    @unique @map("challenge_id")
+  challenge   Challenge @relation(fields: [challengeId], references: [id])
+
+  title           String @db.VarChar(180)
+  institution     String @db.VarChar(180)
+  facultyLead     String @map("faculty_lead") @db.VarChar(120)
+  studentTeam     Json   @default("[]") @map("student_team")
+  academicCredits Int    @map("academic_credits")
+  requestedBudget Int    @default(0) @map("requested_budget")
+  stage           String @db.VarChar(30)
+  mentorshipHours Int    @default(0) @map("mentorship_hours")
+
+  deploymentVerified Boolean @default(false) @map("deployment_verified")
+
+  facultyOwnerId String? @map("faculty_owner_id")
+  facultyOwner   User?   @relation(fields: [facultyOwnerId], references: [id])
+
+  problemStatement String? @map("problem_statement") @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tasks                   ProjectTask[]
+  academicCreditRecords   AcademicCreditRecord[]
+  priorArtSearches        PriorArtSearch[]
+  milestones              Milestone[]
+  industryContributions   IndustryContribution[]
+  industryOffers          IndustryOffer[]
+  fundingPledges          FundingPledge[]
+  schemeMatches           ProjectSchemeMatch[]
+  deploymentVerifications DeploymentVerificationRecord[]
+  verificationOtps        VerificationOtp[]
+  incubationPackage       IncubationPackage?
+  messages                ProjectMessage[]
+
+  @@index([institution])
+  @@index([stage])
+  @@index([deploymentVerified])
+  @@index([facultyOwnerId])
+  @@map("projects")
+}
+
+model ProjectTask {
+  id          String    @id @default(cuid())
+  projectId   String    @map("project_id")
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String    @db.VarChar(180)
+  description String?   @db.Text
+  assignee    String?   @db.VarChar(180)
+  status      String    @default("todo") @db.VarChar(30)
+  dueDate     DateTime? @map("due_date") @db.Date
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@index([assignee])
+  @@index([status])
+  @@map("project_tasks")
+}
+
+model AcademicCreditRecord {
+  id                String  @id @default(cuid())
+  projectId         String  @map("project_id")
+  project           Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  studentName       String  @map("student_name") @db.VarChar(120)
+  studentIdentifier String? @map("student_identifier") @db.VarChar(120)
+  credits           Int
+  learningHours     Int     @map("learning_hours")
+  nepLevel          String  @map("nep_level") @db.VarChar(30)
+  abcStatus         String  @default("mapped") @map("abc_status") @db.VarChar(30)
+  abcReference      String? @unique @map("abc_reference") @db.VarChar(120)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@index([studentName])
+  @@index([studentIdentifier])
+  @@index([abcStatus])
+  @@map("academic_credit_records")
+}
+
+model PriorArtSearch {
+  id             String  @id @default(cuid())
+  projectId      String  @map("project_id")
+  project        Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  query          String  @db.Text
+  results        Json    @default("[]")
+  providerStatus String  @map("provider_status") @db.VarChar(40)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@map("prior_art_searches")
+}
+
+model Milestone {
+  id               String    @id @default(cuid())
+  projectId        String    @map("project_id")
+  project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name             String    @db.VarChar(160)
+  tranchePercent   Int       @map("tranche_percent")
+  amountPledged    Int       @default(0) @map("amount_pledged")
+  dueDate          DateTime? @map("due_date") @db.Date
+  verified         Boolean   @default(false)
+  paymentReference String?   @map("payment_reference") @db.VarChar(120)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  trancheReleases TrancheRelease[]
+
+  @@index([projectId])
+  @@map("milestones")
+}
+
+// Defined for parity with the source schema; not referenced by any backend
+// service or repository there either (dead table, kept for fidelity).
+model IndustryContribution {
+  id               String  @id @default(cuid())
+  projectId        String  @map("project_id")
+  project          Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  partnerName      String  @map("partner_name") @db.VarChar(180)
+  contributionType String  @map("contribution_type") @db.VarChar(40)
+  amount           Int     @default(0)
+  mentorshipHours  Int     @default(0) @map("mentorship_hours")
+  details          Json    @default("{}")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@index([contributionType])
+  @@map("industry_contributions")
+}
+
+model IndustryPartner {
+  id      String  @id @default(cuid())
+  ownerId String? @map("owner_id")
+  owner   User?   @relation(fields: [ownerId], references: [id])
+
+  name              String  @unique @db.VarChar(180)
+  sector            String  @db.VarChar(100)
+  capabilities      Json    @default("[]")
+  contributionTypes Json    @default("[]") @map("contribution_types")
+  districts         Json    @default("[]")
+  website           String? @db.Text
+  verified          Boolean @default(false)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  offers  IndustryOffer[]
+  pledges FundingPledge[]
+
+  @@index([ownerId])
+  @@index([sector])
+  @@index([verified])
+  @@map("industry_partners")
+}
+
+model IndustryOffer {
+  id        String          @id @default(cuid())
+  partnerId String          @map("partner_id")
+  partner   IndustryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  projectId String          @map("project_id")
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  offerType       String @map("offer_type") @db.VarChar(40)
+  title           String @db.VarChar(180)
+  details         String @db.Text
+  amount          Int    @default(0)
+  mentorshipHours Int    @default(0) @map("mentorship_hours")
+  status          String @default("offered") @db.VarChar(30)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([partnerId])
+  @@index([projectId])
+  @@index([offerType])
+  @@index([status])
+  @@map("industry_offers")
+}
+
+model FundingPledge {
+  id        String           @id @default(cuid())
+  projectId String           @map("project_id")
+  project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  partnerId String?          @map("partner_id")
+  partner   IndustryPartner? @relation(fields: [partnerId], references: [id])
+
+  pledgerName  String  @map("pledger_name") @db.VarChar(180)
+  pledgerEmail String? @map("pledger_email") @db.VarChar(255)
+  amount       Int
+  status       String  @default("pledged") @db.VarChar(30)
+
+  paymentLinkId  String? @unique @map("payment_link_id") @db.VarChar(120)
+  paymentLinkUrl String? @map("payment_link_url") @db.Text
+  paidAmount     Int     @default(0) @map("paid_amount")
+  proofReference String? @map("proof_reference") @db.VarChar(180)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tranches TrancheRelease[]
+
+  @@index([projectId])
+  @@index([partnerId])
+  @@index([status])
+  @@map("funding_pledges")
+}
+
+model TrancheRelease {
+  id          String        @id @default(cuid())
+  pledgeId    String        @map("pledge_id")
+  pledge      FundingPledge @relation(fields: [pledgeId], references: [id], onDelete: Cascade)
+  milestoneId String        @map("milestone_id")
+  milestone   Milestone     @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+
+  amount         Int
+  status         String  @default("requested") @db.VarChar(30)
+  proofReference String? @map("proof_reference") @db.VarChar(180)
+
+  approvedById String? @map("approved_by")
+  approvedBy   User?   @relation(fields: [approvedById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([pledgeId])
+  @@index([milestoneId])
+  @@index([status])
+  @@map("tranche_releases")
+}
+
+model ProjectSchemeMatch {
+  id         String  @id @default(cuid())
+  projectId  String  @map("project_id")
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  schemeCode String  @map("scheme_code") @db.VarChar(80)
+  schemeName String  @map("scheme_name") @db.VarChar(240)
+  ministry   String  @db.VarChar(180)
+  matchScore Int     @map("match_score")
+  rationale  String  @db.Text
+  sourceUrl  String  @map("source_url") @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@index([schemeCode])
+  @@map("project_scheme_matches")
+}
+
+model DeploymentVerificationRecord {
+  id        String  @id @default(cuid())
+  projectId String  @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  validatorName String  @map("validator_name") @db.VarChar(120)
+  validatorRole String  @map("validator_role") @db.VarChar(80)
+  photoUrl      String  @map("photo_url") @db.Text
+  latitude      Float
+  longitude     Float
+  otpVerified   Boolean @default(false) @map("otp_verified")
+
+  mediaAssetId String?     @map("media_asset_id")
+  mediaAsset   MediaAsset? @relation(fields: [mediaAssetId], references: [id])
+
+  distanceFromChallengeKm Float?  @map("distance_from_challenge_km")
+  notes                   String? @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@map("deployment_verifications")
+}
+
+// No updatedAt: append-only/immutable, matching the source's TimestampMixin-less model.
+model VerificationOtp {
+  id        String  @id @default(cuid())
+  projectId String  @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  requestedById String @map("requested_by")
+  requestedBy   User   @relation(fields: [requestedById], references: [id])
+
+  codeHash       String   @map("code_hash") @db.VarChar(128)
+  salt           String   @db.VarChar(64)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+  attempts       Int      @default(0)
+  consumed       Boolean  @default(false)
+  deliveryStatus String   @default("local_delivery") @map("delivery_status") @db.VarChar(40)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@index([requestedById])
+  @@index([expiresAt])
+  @@map("verification_otps")
+}
+
+model NotificationRecord {
+  id     String  @id @default(cuid())
+  userId String? @map("user_id")
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  channel        String  @db.VarChar(20)
+  eventType      String  @map("event_type") @db.VarChar(60)
+  title          String  @db.VarChar(180)
+  body           String  @db.Text
+  read           Boolean @default(false)
+  deliveryStatus String  @default("in_app") @map("delivery_status") @db.VarChar(40)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([eventType])
+  @@map("notifications")
+}
+
+model IncubationPackage {
+  id        String  @id @default(cuid())
+  projectId String  @unique @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  ventureName                String  @map("venture_name") @db.VarChar(180)
+  executiveSummary           String  @map("executive_summary") @db.Text
+  readinessLevel             Int     @map("readiness_level")
+  intellectualPropertyStatus String  @map("intellectual_property_status") @db.VarChar(80)
+  fundingRequired            Int     @default(0) @map("funding_required")
+  targetIncubator            String? @map("target_incubator") @db.VarChar(180)
+  status                     String  @default("draft") @db.VarChar(40)
+
+  submittedById String? @map("submitted_by")
+  submittedBy   User?   @relation(fields: [submittedById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status])
+  @@map("incubation_packages")
+}
+
+model ProjectMessage {
+  id        String  @id @default(cuid())
+  projectId String  @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  senderId String? @map("sender_id")
+  sender   User?   @relation(fields: [senderId], references: [id])
+
+  body String @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([projectId])
+  @@map("project_messages")
+}
+
+// No updatedAt, and made immutable at the DB level by a trigger recreated in
+// a raw-SQL migration (see prisma/migrations) — mirrors the source's
+// prevent_audit_event_changes() trigger blocking UPDATE/DELETE.
+model AuditEvent {
+  id         String  @id @default(cuid())
+  entityType String  @map("entity_type") @db.VarChar(40)
+  entityId   String  @map("entity_id")
+  eventType  String  @map("event_type") @db.VarChar(60)
+  actorId    String? @map("actor_id")
+  payload    Json    @default("{}")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([entityType])
+  @@index([entityId])
+  @@index([eventType])
+  @@index([createdAt])
+  @@map("audit_events")
+}

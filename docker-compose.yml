@@ -1,12 +1,12 @@
 services:
   postgres:
     image: pgvector/pgvector:pg17
-    container_name: collab-editor-db
+    container_name: lokniti-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: collab-editor
+      POSTGRES_DB: lokniti
     ports:
       - "5432:5432"
     volumes:

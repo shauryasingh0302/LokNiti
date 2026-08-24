@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { LayoutDashboard } from "lucide-react";
+import { ClipboardCheck, FileText, LayoutDashboard, ListChecks } from "lucide-react";
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -17,6 +17,24 @@ const mainMenuItems = [
     title: "Workspace",
     url: "/workspace",
     icon: LayoutDashboard,
+  },
+  {
+    id: "challenges",
+    title: "Challenges",
+    url: "/challenges",
+    icon: FileText,
+  },
+  {
+    id: "review-queue",
+    title: "Review Queue",
+    url: "/workspace/review-queue",
+    icon: ClipboardCheck,
+  },
+  {
+    id: "scorecard",
+    title: "Impact Scorecard",
+    url: "/dashboard",
+    icon: ListChecks,
   },
 ];
 
