@@ -61,3 +61,4 @@ dist
 build
 prompts
 
+*.env.example
