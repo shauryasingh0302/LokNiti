@@ -1,492 +1,411 @@
-We need to migrate this repository into ONE clean Turborepo implementation.
+## Goal
 
-IMPORTANT: Do not simply delete frontend/ and backend/. They contain the more complete existing LokNiti implementation.
+Implement **all backend APIs properly in the existing frontend codebase**.
 
-CURRENT STATE
+Do not blindly create API calls. First inspect the existing frontend and backend/API definitions, understand the contracts, and then integrate every required API into the correct frontend flows.
 
-apps/web/
-- Existing Next.js Turborepo application
-- Contains authentication, workspace shell and landing-page template
-- This is currently the canonical Turborepo frontend shell
+### 1. Audit the Existing Codebase
 
-apps/api/
-- Existing TypeScript/Node API shell
-- Currently contains mostly health/auth functionality
-- This is currently the canonical Turborepo API shell
+Before changing anything:
 
-frontend/
-- Older but complete Next.js frontend implementation
-- Contains additional application functionality/assets/configuration
+* Inspect the complete frontend structure.
+* Identify the framework, routing, state management, API/client architecture, authentication flow, forms, components, hooks, and existing API utilities.
+* Find every existing API call.
+* Find every API endpoint available from the backend/API specification.
+* Identify frontend features that currently use:
 
-backend/
-- Older but much more complete FastAPI + SQLAlchemy backend
-- Contains LokNiti business functionality:
-  - challenges
-  - dashboard
-  - funding
-  - governance
-  - marketplace
-  - projects
-  - workspaces
-  - notifications
-  - verification
-  - reviews
-  - schemes
-  - incubation
-  - media
-  - etc.
+  * Mock data
+  * Hardcoded data
+  * Fake delays
+  * Static JSON
+  * Placeholder functions
+  * TODO API calls
+  * Incomplete API integrations
+* Identify APIs that are implemented but incorrectly consumed.
+* Do not rewrite working architecture unnecessarily.
 
-packages/database/
-- Existing Prisma/PostgreSQL database package
-- This should become the canonical database layer for the final Turborepo.
+### 2. Verify Every API Contract
 
-GOAL
+For every endpoint, verify:
 
-Create ONE working Turborepo application:
+* HTTP method
+* URL/path
+* Path parameters
+* Query parameters
+* Request body
+* Headers
+* Authentication requirements
+* Content type
+* Response structure
+* Pagination
+* Sorting/filtering
+* Success status codes
+* Error responses
+* Validation errors
+* Nullable/optional fields
+* Required fields
+* File upload/download requirements
 
-apps/
-├── web/                 # complete LokNiti frontend
-└── api/                 # complete LokNiti backend
+Do not assume the API response shape.
 
-packages/
-├── database/
-├── auth/
-├── ui/
-├── config-eslint/
-├── config-tailwind/
-└── config-typescript/
+If backend API documentation, generated types, OpenAPI definitions, route definitions, or existing backend code are available, use them as the source of truth.
 
-Do NOT maintain duplicate frontend/backend implementations.
+### 3. Create a Proper API Layer
 
---------------------------------------------------
-1. FIRST AUDIT — DO NOT MODIFY YET
---------------------------------------------------
+Centralize API communication instead of scattering raw `fetch`/HTTP calls throughout components.
 
-Before changing files, inspect the entire repository and create a migration map.
+Use a reusable structure such as:
 
-Analyze:
+```text
+src/
+  api/
+    client/
+    endpoints/
+    types/
+  features/
+    <feature>/
+      api/
+      hooks/
+      components/
+  hooks/
+  lib/
+```
 
-frontend/
-apps/web/
+Adapt this structure to the existing project instead of forcing a new architecture.
 
-and:
+The API layer should handle:
 
-backend/
-apps/api/
+* Base URL
+* Authentication
+* Request headers
+* Serialization
+* Response parsing
+* Error normalization
+* Request cancellation where appropriate
+* Common API configuration
+* Typed requests/responses
 
-Also analyze:
+### 4. Integrate Every API With the Correct UI
 
-packages/database/
-packages/auth/
+For every backend capability:
 
-Compare:
+1. Find the corresponding frontend feature.
+2. Connect the correct API.
+3. Replace mock/static data where appropriate.
+4. Pass real API data through the existing state/data flow.
+5. Implement loading states.
+6. Implement empty states.
+7. Implement error states.
+8. Handle successful mutations correctly.
+9. Refresh/revalidate affected data when required.
+10. Ensure UI state stays consistent after mutations.
 
-- routes
-- components
-- business logic
-- authentication
-- database access
-- environment variables
-- dependencies
-- configuration
-- API contracts
-- tests
-- middleware
-- scripts
+Do not create duplicate API calls when an existing reusable hook/service can be used.
 
-Determine which functionality exists only in the legacy implementation and must be migrated.
+### 5. Handle CRUD Correctly
 
-Do not assume apps/web or apps/api is more complete.
+For every CRUD feature, verify:
 
---------------------------------------------------
-2. FRONTEND MIGRATION
---------------------------------------------------
+```text
+GET    → list/detail
+POST   → create
+PUT/PATCH → update
+DELETE → delete
+```
 
-The final frontend must live in:
-
-apps/web/
-
-Merge the useful implementation from:
-
-frontend/
-
-into:
-
-apps/web/
-
-Preserve existing apps/web functionality such as:
-
-- authentication pages
-- workspace
-- middleware
-- layouts
-- existing auth flow
-
-Also migrate any useful functionality/assets/styles/routes from frontend/.
-
-Do NOT blindly overwrite apps/web.
-
-Resolve conflicts intentionally.
-
-Preserve all existing frontend behavior.
-
-Update:
-
-- imports
-- path aliases
-- environment variables
-- Next.js configuration
-- TypeScript configuration
-- dependencies
-- scripts
-
-After migration there must be no active dependency on:
-
-frontend/
-
---------------------------------------------------
-3. BACKEND MIGRATION — VERY IMPORTANT
---------------------------------------------------
-
-backend/ is FastAPI + SQLAlchemy/Python.
-
-apps/api is TypeScript/Node.
-
-DO NOT simply copy Python files into apps/api/src.
-
-The final project should use the existing TypeScript Turborepo API architecture.
-
-Therefore, PORT the business functionality from backend/ into apps/api.
-
-Map the architecture appropriately.
+Make sure the UI actually reflects mutations.
 
 For example:
 
-FastAPI routes
-→ TypeScript routes/controllers
+```text
+Create
+  ↓
+API request
+  ↓
+success
+  ↓
+update/revalidate frontend state
+  ↓
+UI reflects new entity
+```
 
-FastAPI services
-→ TypeScript services
+Do the same for update and delete operations.
 
-Pydantic schemas
-→ Zod/TypeScript schemas where appropriate
+### 6. Authentication
 
-SQLAlchemy repositories
-→ Prisma/database repositories
+Audit the complete authentication flow.
 
-FastAPI dependency injection
-→ appropriate TypeScript service/dependency architecture
+Verify:
 
-Python authentication
-→ existing authentication implementation/packages/auth where appropriate
+* Login
+* Signup
+* Logout
+* Session restoration
+* Token handling
+* Refresh token handling if applicable
+* Protected routes
+* Unauthorized responses
+* Expired sessions
+* User identity retrieval
+* Authenticated API requests
 
-Do not blindly translate line-by-line.
+Do not expose secrets or sensitive credentials in frontend code.
 
-Preserve BUSINESS BEHAVIOR and API contracts.
+### 7. Forms & Validation
 
-Migrate all meaningful functionality including:
+For every form connected to an API:
+
+* Match frontend fields with backend fields.
+* Validate required fields.
+* Match backend validation constraints where possible.
+* Properly serialize request bodies.
+* Display API validation errors next to the relevant fields.
+* Prevent duplicate submissions.
+* Disable/indicate loading during mutations.
+* Reset/update form state after successful operations.
 
-- auth
-- challenges
-- dashboard
-- funding
-- governance
-- marketplace
-- projects
-- workspaces
-- notifications
-- verification
-- reviews
-- schemes
-- incubation
-- media
+### 8. Query Parameters & Pagination
 
-Do not stop after migrating only the health endpoint.
+Check every endpoint that supports:
 
---------------------------------------------------
-4. DATABASE
---------------------------------------------------
+* Pagination
+* Search
+* Filters
+* Sorting
+* Date ranges
+* Status filters
+* Cursor pagination
 
-packages/database must become the canonical database layer.
+Ensure frontend state correctly maps to the backend API.
 
-Analyze:
+Do not implement fake client-side pagination when the backend provides server-side pagination.
 
-backend/app/db/
-backend/app/repositories/
-packages/database/
+### 9. Error Handling
 
-Determine the existing data model and required entities.
+Create consistent handling for:
+
+```text
+400 → invalid request
+401 → unauthenticated
+403 → forbidden
+404 → not found
+409 → conflict
+422 → validation error
+429 → rate limited
+500+ → server error
+network failure → connection error
+timeout → timeout state
+```
 
-Map SQLAlchemy models/repository behavior to the existing Prisma schema.
+Do not simply swallow errors.
 
-Do not lose functionality.
+Show useful user-facing messages while keeping technical details out of the UI.
 
-Do not delete migrations blindly.
+### 10. Loading & Race Conditions
+
+Audit asynchronous flows for:
+
+* Duplicate requests
+* Stale responses
+* Race conditions
+* Updating unmounted components
+* Requests triggered unnecessarily
+* Repeated requests caused by renders
+* Mutation/loading state inconsistencies
 
-Do not run:
+Use the project's existing data-fetching solution if one exists.
 
-prisma migrate reset
-DROP DATABASE
-docker volume deletion
+### 11. Caching & Revalidation
 
-unless explicitly required and safe.
+If the project uses React Query, SWR, RTK Query, Zustand, Redux, or another state/data layer:
 
-Preserve existing data.
+* Follow the existing architecture.
+* Configure appropriate cache keys.
+* Invalidate affected queries after mutations.
+* Avoid unnecessary refetching.
+* Prevent stale UI after create/update/delete operations.
 
-Make apps/api use:
+Do not introduce another state-management library unless absolutely necessary.
 
-@repo/database
+### 12. File APIs
 
-where appropriate.
+If APIs involve files:
 
-Avoid maintaining two independent database implementations.
+* Correctly construct `FormData`.
+* Do not manually set the multipart boundary.
+* Handle upload progress if the existing UX requires it.
+* Handle download responses correctly.
+* Handle file type/size validation.
+* Handle upload failures and retries appropriately.
 
---------------------------------------------------
-5. AUTH
---------------------------------------------------
+### 13. Types
+
+Ensure API contracts are properly typed.
 
-There are currently authentication implementations in multiple places.
+Create/reuse types for:
 
-Audit:
+```text
+Request
+Response
+Params
+Query parameters
+Pagination
+Errors
+Entities
+Mutation payloads
+```
+
+Avoid:
+
+```typescript
+any
+```
+
+unless there is a genuinely unavoidable reason.
+
+If API-generated types already exist, use them instead of duplicating definitions.
 
-apps/api/src/lib/auth.ts
-packages/auth/
-backend/app/services/auth.py
-backend/app/api/routes/auth.py
-apps/web authentication routes
+### 14. Remove Fake Implementations
 
-Choose ONE canonical auth architecture compatible with the final Turborepo.
+Search for and evaluate:
 
-Preserve:
+```text
+mock
+dummy
+fake
+placeholder
+TODO
+FIXME
+setTimeout
+hardcoded arrays
+static JSON
+fake API responses
+console.log
+temporary fallback data
+```
 
-- login
-- signup
-- session handling
-- email verification
-- password reset
-- OAuth if already implemented
+Replace them with real API integrations where the backend supports the functionality.
 
-Do not break existing frontend auth flows.
+Do not remove legitimate development fixtures/tests.
 
---------------------------------------------------
-6. API CONTRACT
---------------------------------------------------
+### 15. API-to-UI Mapping Audit
 
-Before replacing the FastAPI backend, identify its existing API routes and behavior.
+Create an internal checklist while implementing:
 
-Document:
+```text
+Endpoint
+→ Frontend feature
+→ API client
+→ Hook/service
+→ Component
+→ Loading state
+→ Empty state
+→ Error state
+→ Success state
+→ Mutation synchronization
+```
 
-METHOD
-PATH
-REQUEST
-RESPONSE
-AUTH REQUIREMENT
+Every required endpoint should have a clear frontend consumer.
 
-Then implement equivalent endpoints in apps/api.
+Also identify backend APIs that currently have **no frontend consumer** and determine whether they are intentionally unused or missing from the UI.
 
-Do not arbitrarily rename routes unless necessary.
+### 16. Security
 
-If routes must change, update the frontend API client accordingly.
+Check for:
 
---------------------------------------------------
-7. DEPENDENCIES
---------------------------------------------------
+* Tokens accidentally stored insecurely
+* Secrets in frontend environment variables
+* Sensitive API responses exposed unnecessarily
+* Authorization assumptions made only on the client
+* User IDs or permissions trusted without backend enforcement
+* Unsafe URL construction
+* Sensitive data logged to the console
 
-Remove dependencies belonging only to the legacy applications after migration.
+Never move backend security responsibilities into the frontend.
 
-Use the root package manager consistently.
+### 17. Production-Grade Requirements
 
-Do not keep:
+The final implementation must:
 
-frontend/package-lock.json
-frontend/pnpm-lock.yaml
-frontend/pnpm-workspace.yaml
+* Reuse existing architecture.
+* Avoid unnecessary rewrites.
+* Avoid duplicated API logic.
+* Avoid unnecessary dependencies.
+* Use clean abstractions.
+* Use strong typing.
+* Handle real API failures.
+* Handle loading and empty states.
+* Be maintainable.
+* Be consistent across features.
+* Work with the existing authentication system.
+* Preserve existing UI/UX unless API integration requires changes.
 
-inside the final repository.
+### 18. Verification
 
-Do not introduce pnpm if the root uses npm.
+After implementation:
 
-Keep app-specific dependencies inside the correct workspace.
+1. Run the project.
+2. Run type checking.
+3. Run linting.
+4. Run existing tests.
+5. Build the production application.
+6. Check browser/network requests.
+7. Verify request payloads.
+8. Verify response handling.
+9. Test success and failure paths.
+10. Check authentication-protected APIs.
+11. Check mutations and subsequent UI state.
+12. Search again for remaining mock/API placeholders.
 
---------------------------------------------------
-8. REMOVE LEGACY APPLICATIONS
---------------------------------------------------
+Do not consider the work complete merely because the application compiles.
 
-Only after successful migration and verification:
+### Final Audit
 
-DELETE:
+At the end, report:
 
-frontend/
-backend/
+```text
+API Integration Summary
 
-Do not delete them before the migrated implementation has been tested.
+Implemented:
+- ...
 
-Also remove:
+Already correctly implemented:
+- ...
 
-.pnpm-store/
+Fixed:
+- ...
 
-and tracked build artifacts such as:
+Previously mocked:
+- ...
 
-*.tsbuildinfo
+Missing backend/API contracts:
+- ...
 
-The final repository must not contain duplicate applications.
+Backend APIs with no frontend consumer:
+- ...
 
---------------------------------------------------
-9. ENVIRONMENT
---------------------------------------------------
+Potential backend issues:
+- ...
 
-Audit all environment variables.
+Potential frontend issues:
+- ...
 
-Create/update:
+Validation:
+- Typecheck: PASS/FAIL
+- Lint: PASS/FAIL
+- Tests: PASS/FAIL
+- Production build: PASS/FAIL
+```
 
-.env.example
+### Important Rules
 
-Never commit real secrets.
-
-Ensure:
-
-.env
-.env.local
-.env.production
-
-remain ignored.
-
-Update all old paths and URLs.
-
-Make frontend and API environment configuration work from their new locations.
-
---------------------------------------------------
-10. DOCKER
---------------------------------------------------
-
-Update docker-compose.yml for the final architecture.
-
-Remove stale naming such as:
-
-collab-editor
-collab-editor-db
-
-if those names belong to the old implementation.
-
-Use consistent LokNiti naming.
-
-Ensure PostgreSQL connectivity works from apps/api and packages/database.
-
---------------------------------------------------
-11. TURBOREPO
---------------------------------------------------
-
-Ensure root Turborepo correctly orchestrates:
-
-dev
-build
-lint
-test
-typecheck
-
-The final repository should allow:
-
-npm install
-npm run dev
-npm run build
-npm run lint
-npm run test
-
-without requiring the old frontend/backend directories.
-
---------------------------------------------------
-12. VALIDATION
---------------------------------------------------
-
-After migration:
-
-1. Run typecheck
-2. Run lint
-3. Run backend tests
-4. Run frontend tests if available
-5. Build web
-6. Build API
-7. Start database
-8. Start API
-9. Start web
-10. Verify frontend → API communication
-11. Verify authentication
-12. Verify database operations
-13. Verify every migrated business module
-
-If a check fails, diagnose and fix it.
-
-Do not hide errors.
-
-Do not claim success without actually running the checks.
-
---------------------------------------------------
-13. FINAL STRUCTURE
---------------------------------------------------
-
-The target should approximately be:
-
-.
-├── apps/
-│   ├── web/
-│   │   ├── app/
-│   │   ├── components/
-│   │   ├── lib/
-│   │   ├── public/
-│   │   ├── middleware.ts
-│   │   └── package.json
-│   │
-│   └── api/
-│       ├── src/
-│       │   ├── routes/
-│       │   ├── controllers/
-│       │   ├── services/
-│       │   ├── repositories/
-│       │   ├── lib/
-│       │   └── ...
-│       └── package.json
-│
-├── packages/
-│   ├── auth/
-│   ├── database/
-│   ├── ui/
-│   ├── config-eslint/
-│   ├── config-tailwind/
-│   └── config-typescript/
-│
-├── documents/
-├── docker-compose.yml
-├── package.json
-├── turbo.json
-├── .gitignore
-└── README.md
-
---------------------------------------------------
-14. FINAL REPORT
---------------------------------------------------
-
-At the end report:
-
-- frontend functionality migrated
-- backend functionality migrated
-- database changes
-- auth changes
-- API routes migrated
-- files removed
-- dependencies changed
-- environment changes
-- Docker changes
-- tests executed
-- build results
-- remaining issues
-
-Also provide the final repository tree.
-
-MOST IMPORTANT:
-
-This is a MIGRATION, not a rewrite.
-
-Preserve functionality first.
-Improve architecture second.
-Remove duplicate implementations only after successful verification.
-Do not leave the repository in a half-migrated state.
+* **Inspect first, modify second.**
+* Do not guess API contracts.
+* Do not invent endpoints.
+* Do not change backend behavior unless explicitly required.
+* Do not rewrite unrelated frontend code.
+* Do not replace existing architecture just for personal preference.
+* Do not mark an API as integrated merely because a request function exists.
+* Trace each API all the way from **endpoint → data layer → state → UI → user interaction**.
+* Fix integration issues discovered during the audit.
+* Keep the final implementation production-grade and reusable.

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { WorkspaceHeader } from "../../components/workspace/workspace-header";
 import { Button } from "@repo/ui/components/button";
 import { AlertCircle } from "lucide-react";
 
@@ -17,9 +16,7 @@ export default function WorkspaceError({
   }, [error]);
 
   return (
-    <>
-      <WorkspaceHeader />
-      <main className="flex flex-1 items-center justify-center bg-background">
+    <main className="flex flex-1 items-center justify-center bg-background">
         <div className="rounded-lg border border-border bg-card p-8 text-center">
           <div className="mb-4 flex justify-center">
             <div className="rounded-full bg-destructive/10 p-3">
@@ -34,7 +31,6 @@ export default function WorkspaceError({
             Try again
           </Button>
         </div>
-      </main>
-    </>
+    </main>
   );
 }

@@ -57,6 +57,8 @@ interface UserButtonProps {
   size?: "sm" | "md" | "lg"; // avatar size
   showEmail?: boolean; // whether to show user email in dropdown
   showMemberSince?: boolean; // whether to show "member since" info
+  side?: "top" | "right" | "bottom" | "left"; // which side the dropdown opens on
+  align?: "start" | "center" | "end"; // dropdown alignment relative to trigger
 }
 
 export function NavUser({
@@ -69,6 +71,8 @@ export function NavUser({
   size = "md",
   showEmail = true,
   showMemberSince = true,
+  side = "right",
+  align = "end",
 }: UserButtonProps) {
   // loading state for logout button
   const [isLoading] = useState(false);
@@ -168,8 +172,8 @@ export function NavUser({
             </DropdownMenuTrigger>
 
             <DropdownMenuContent
-              side="right"
-              align="end"
+              side={side}
+              align={align}
               sideOffset={12}
               avoidCollisions={false}
               collisionPadding={0}

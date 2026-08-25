@@ -58,6 +58,9 @@ yarn-error.log*
 # local media storage (apps/api's disk-backed upload storage)
 apps/api/uploads/
 
+# local PGlite dev database (packages/database/src/client.ts, test-only now)
+apps/api/pglite-dev-db/
+
 dist
 build
 prompts

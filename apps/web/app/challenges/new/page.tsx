@@ -7,11 +7,14 @@ import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
 import { Card } from "@repo/ui/components/card";
 import { toast } from "sonner";
-import { api, ApiError, type Challenge } from "../../../lib/api";
+import { ApiError, createChallenge, uploadChallengeMedia } from "../../../lib/api";
+
+const MAX_FILES = 8;
 
 export default function NewChallengePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -26,17 +29,33 @@ export default function NewChallengePage() {
       setForm((prev) => ({ ...prev, [field]: e.target.value }));
   }
 
+  function handleFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(e.target.files ?? []).slice(0, MAX_FILES);
+    setFiles(selected);
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
     try {
-      const challenge = await api.post<Challenge>("/api/challenges", {
+      const challenge = await createChallenge({
         title: form.title,
         description: form.description,
         location: { district: form.district, locality: form.locality },
         reporter_name: form.reporter_name || undefined,
         reporter_phone: form.reporter_phone || undefined,
       });
+
+      if (files.length > 0) {
+        const results = await Promise.allSettled(
+          files.map((file) => uploadChallengeMedia(challenge.id, file)),
+        );
+        const failed = results.filter((r) => r.status === "rejected").length;
+        if (failed > 0) {
+          toast.error(`${failed} of ${files.length} file(s) failed to upload`);
+        }
+      }
+
       toast.success("Challenge submitted for review");
       router.push(`/challenges/${challenge.id}`);
     } catch (err) {
@@ -120,6 +139,21 @@ export default function NewChallengePage() {
               />
             </Field>
           </div>
+
+          <Field label="Photo/video/audio evidence (optional, up to 8 files)">
+            <Input
+              type="file"
+              accept="image/*,video/*,audio/*,.pdf"
+              multiple
+              onChange={handleFilesChange}
+              disabled={loading}
+            />
+            {files.length > 0 && (
+              <p className="mt-1 text-xs text-slate-500">
+                {files.length} file{files.length === 1 ? "" : "s"} selected
+              </p>
+            )}
+          </Field>
 
           <Button
             type="submit"

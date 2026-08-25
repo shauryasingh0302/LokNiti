@@ -1,10 +1,17 @@
 import { Card } from "@repo/ui/components/card";
-import { api, type ImpactSummary } from "../../lib/api";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyDescription,
+} from "@repo/ui/components/empty";
+import { BarChart3 } from "lucide-react";
+import { publicScorecard, type ImpactSummary } from "../../lib/api";
 import { titleCase } from "../../lib/format";
 
 async function getSummary(): Promise<ImpactSummary | null> {
   try {
-    return await api.get<ImpactSummary>("/api/dashboard/public-scorecard");
+    return await publicScorecard();
   } catch {
     return null;
   }
@@ -65,7 +72,14 @@ function BreakdownCard({ title, data }: { title: string; data: Record<string, nu
     <Card className="rounded-sm border-slate-200 p-5 shadow-none">
       <h2 className="font-medium">{title}</h2>
       {entries.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">No data yet.</p>
+        <Empty className="p-2 md:p-4">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <BarChart3 />
+            </EmptyMedia>
+            <EmptyDescription>No data yet.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <ul className="mt-3 space-y-2">
           {entries.map(([key, count]) => (

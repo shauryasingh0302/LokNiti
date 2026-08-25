@@ -12,25 +12,47 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui/components/select";
-import { api, ApiError, DOMAINS, type Challenge } from "../../lib/api";
+import { Input } from "@repo/ui/components/input";
+import { Spinner } from "@repo/ui/components/spinner";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EmptyDescription,
+} from "@repo/ui/components/empty";
+import { FileText } from "lucide-react";
+import { ApiError, DOMAINS, listChallenges, type Challenge } from "../../lib/api";
 import { formatDate, statusLabel, titleCase } from "../../lib/format";
 
 export default function ChallengesPage() {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [domain, setDomain] = useState<string>("all");
+  const [district, setDistrict] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setError(null);
-    const query = domain !== "all" ? `?domain=${domain}` : "";
-    api
-      .get<Challenge[]>(`/api/challenges${query}`)
-      .then(setChallenges)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load challenges"))
-      .finally(() => setLoading(false));
-  }, [domain]);
+    const timeout = setTimeout(() => {
+      listChallenges({ domain: domain !== "all" ? domain : undefined, district: district || undefined })
+        .then((data) => {
+          if (!cancelled) setChallenges(data);
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err instanceof ApiError ? err.message : "Failed to load challenges");
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [domain, district]);
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-12">
@@ -47,27 +69,47 @@ export default function ChallengesPage() {
         </Button>
       </div>
 
-      <div className="mt-6 w-48">
-        <Select value={domain} onValueChange={setDomain}>
-          <SelectTrigger className="rounded-sm">
-            <SelectValue placeholder="All domains" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All domains</SelectItem>
-            {DOMAINS.map((d) => (
-              <SelectItem key={d} value={d}>
-                {titleCase(d)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <div className="w-48">
+          <Select value={domain} onValueChange={setDomain}>
+            <SelectTrigger className="rounded-sm">
+              <SelectValue placeholder="All domains" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All domains</SelectItem>
+              {DOMAINS.map((d) => (
+                <SelectItem key={d} value={d}>
+                  {titleCase(d)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Input
+          value={district}
+          onChange={(e) => setDistrict(e.target.value)}
+          placeholder="Filter by district"
+          className="w-48 rounded-sm"
+        />
       </div>
 
       <div className="mt-8 space-y-3">
-        {loading && <p className="text-sm text-slate-500">Loading challenges…</p>}
+        {loading && (
+          <div className="flex items-center justify-center py-12">
+            <Spinner className="size-5 text-slate-400" />
+          </div>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
         {!loading && !error && challenges.length === 0 && (
-          <p className="text-sm text-slate-500">No challenges reported yet.</p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FileText />
+              </EmptyMedia>
+              <EmptyTitle>No challenges reported yet</EmptyTitle>
+              <EmptyDescription>Be the first to report a civic challenge in your area.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
         {challenges.map((challenge) => (
           <Link key={challenge.id} href={`/challenges/${challenge.id}`}>

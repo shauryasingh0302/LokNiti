@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { WorkspaceHeader } from "../../../components/workspace/workspace-header";
 import { Card } from "@repo/ui/components/card";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Textarea } from "@repo/ui/components/textarea";
+import { Spinner } from "@repo/ui/components/spinner";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EmptyDescription,
+} from "@repo/ui/components/empty";
+import { ClipboardCheck } from "lucide-react";
 import { toast } from "sonner";
-import { api, ApiError, type Challenge, type ReviewQueueItem } from "../../../lib/api";
+import { ApiError, decideChallengeReview, reviewQueue, type ReviewQueueItem } from "../../../lib/api";
 import { titleCase } from "../../../lib/format";
 
 export default function ReviewQueuePage() {
@@ -19,8 +27,7 @@ export default function ReviewQueuePage() {
 
   function load() {
     setLoading(true);
-    api
-      .get<ReviewQueueItem[]>("/api/challenges/review-queue")
+    reviewQueue()
       .then(setItems)
       .catch((err) =>
         setError(err instanceof ApiError ? err.message : "Failed to load review queue"),
@@ -38,10 +45,7 @@ export default function ReviewQueuePage() {
     }
     setDeciding(challengeId);
     try {
-      await api.post<Challenge>(`/api/challenges/${challengeId}/review`, {
-        decision,
-        notes: note,
-      });
+      await decideChallengeReview(challengeId, { decision, notes: note });
       toast.success(decision === "approve" ? "Challenge approved" : "Challenge rejected");
       setItems((prev) => prev.filter((item) => item.challenge.id !== challengeId));
     } catch (err) {
@@ -52,9 +56,7 @@ export default function ReviewQueuePage() {
   }
 
   return (
-    <>
-      <WorkspaceHeader />
-      <main className="flex flex-1 flex-col gap-6 bg-background p-6">
+    <main className="flex flex-1 flex-col gap-6 bg-background p-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Review Queue</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -63,10 +65,24 @@ export default function ReviewQueuePage() {
           </p>
         </div>
 
-        {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {loading && (
+          <div className="flex items-center justify-center py-12">
+            <Spinner className="size-5 text-muted-foreground" />
+          </div>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
         {!loading && !error && items.length === 0 && (
-          <p className="text-sm text-muted-foreground">Nothing pending review.</p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ClipboardCheck />
+              </EmptyMedia>
+              <EmptyTitle>Nothing pending review</EmptyTitle>
+              <EmptyDescription>
+                Flagged and duplicate challenges will show up here when they need a decision.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
 
         <div className="space-y-4">
@@ -117,7 +133,6 @@ export default function ReviewQueuePage() {
             </Card>
           ))}
         </div>
-      </main>
-    </>
+    </main>
   );
 }

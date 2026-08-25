@@ -2,6 +2,8 @@
 
 import { SidebarTrigger } from "@repo/ui/components/sidebar";
 import { Separator } from "@repo/ui/components/separator";
+import { NotificationsMenu } from "./notifications-menu";
+import { NavUser } from "./nav-user";
 
 export function WorkspaceHeader() {
   return (
@@ -10,6 +12,10 @@ export function WorkspaceHeader() {
       <Separator orientation="vertical" className="mx-2 h-4" />
       <div className="flex flex-1 items-center justify-between">
         <h1 className="text-sm font-semibold">CollabX Workspace</h1>
+        <div className="flex items-center gap-2">
+          <NotificationsMenu />
+          <NavUser size="sm" showMemberSince={false} />
+        </div>
       </div>
     </header>
   );

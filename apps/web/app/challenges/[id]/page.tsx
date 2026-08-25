@@ -9,11 +9,22 @@ import { Card } from "@repo/ui/components/card";
 import { Badge } from "@repo/ui/components/badge";
 import { Input } from "@repo/ui/components/input";
 import { toast } from "sonner";
-import { api, ApiError, type Challenge, type Project } from "../../../lib/api";
+import {
+  accessChallengeMedia,
+  ApiError,
+  createProject,
+  getChallenge,
+  listChallengeMedia,
+  transcribeChallengeMedia,
+  type Challenge,
+  type MediaAsset,
+} from "../../../lib/api";
 import { formatDate, statusLabel, titleCase } from "../../../lib/format";
 
 const CLAIMABLE_STATUSES = new Set(["verified", "matched"]);
 const CLAIM_ROLES = new Set(["faculty", "admin"]);
+const MEDIA_VIEW_ROLES = new Set(["faculty", "panchayat", "government", "admin"]);
+const TRANSCRIBE_ROLES = new Set(["faculty", "government", "admin"]);
 
 export default function ChallengeDetailPage() {
   const params = useParams<{ id: string }>();
@@ -28,25 +39,57 @@ export default function ChallengeDetailPage() {
     faculty_lead: "",
     student_team: "",
   });
+  const [media, setMedia] = useState<MediaAsset[]>([]);
+  const [mediaLoading, setMediaLoading] = useState(true);
+  const [mediaBusy, setMediaBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .get<Challenge>(`/api/challenges/${params.id}`)
-      .then(setChallenge)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load challenge"))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    getChallenge(params.id)
+      .then((data) => {
+        if (!cancelled) setChallenge(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : "Failed to load challenge");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [params.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setMediaLoading(true);
+    listChallengeMedia(params.id)
+      .then((data) => {
+        if (!cancelled) setMedia(data);
+      })
+      .catch(() => {
+        // Evidence is supplementary — a failure here shouldn't block the page.
+      })
+      .finally(() => {
+        if (!cancelled) setMediaLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [params.id]);
 
   const role = (session?.user as { role?: string } | undefined)?.role;
   const canClaim =
     challenge && CLAIMABLE_STATUSES.has(challenge.status) && role && CLAIM_ROLES.has(role);
+  const canViewMedia = role && MEDIA_VIEW_ROLES.has(role);
+  const canTranscribe = role && TRANSCRIBE_ROLES.has(role);
 
   async function handleClaim(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!challenge) return;
     setClaiming(true);
     try {
-      const project = await api.post<Project>("/api/projects", {
+      const project = await createProject({
         challenge_id: challenge.id,
         title: `${challenge.title} — Project`,
         institution: claimForm.institution,
@@ -62,6 +105,37 @@ export default function ChallengeDetailPage() {
       toast.error(err instanceof ApiError ? err.message : "Failed to claim challenge");
     } finally {
       setClaiming(false);
+    }
+  }
+
+  async function handleViewMedia(mediaId: string) {
+    setMediaBusy(mediaId);
+    try {
+      const access = await accessChallengeMedia(params.id, mediaId);
+      window.open(access.url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to open evidence");
+    } finally {
+      setMediaBusy(null);
+    }
+  }
+
+  async function handleTranscribe(mediaId: string) {
+    setMediaBusy(mediaId);
+    try {
+      const result = await transcribeChallengeMedia(params.id, mediaId);
+      toast.success(result.message ?? `Transcription status: ${result.status}`);
+      setMedia((prev) =>
+        prev.map((m) =>
+          m.id === mediaId
+            ? { ...m, transcription_status: result.status, transcript: result.transcript }
+            : m,
+        ),
+      );
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to request transcription");
+    } finally {
+      setMediaBusy(null);
     }
   }
 
@@ -103,6 +177,65 @@ export default function ChallengeDetailPage() {
           <Detail label="Reported" value={formatDate(challenge.created_at)} />
         </dl>
       </Card>
+
+      {(canViewMedia || media.length > 0 || mediaLoading) && (
+        <Card className="mt-6 rounded-sm border-slate-200 p-5 shadow-none">
+          <h2 className="font-medium">Evidence</h2>
+          {mediaLoading && <p className="mt-2 text-sm text-slate-500">Loading evidence…</p>}
+          {!mediaLoading && media.length === 0 && (
+            <p className="mt-2 text-sm text-slate-500">No evidence uploaded yet.</p>
+          )}
+          {!mediaLoading && media.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              {media.map((m) => (
+                <li
+                  key={m.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-slate-200 p-3 text-sm"
+                >
+                  <div>
+                    <span className="font-medium">{m.original_filename ?? m.id}</span>
+                    <span className="ml-2 text-xs text-slate-500">
+                      {titleCase(m.media_type)} · {titleCase(m.authenticity_status)}
+                    </span>
+                    {m.media_type === "audio" && (
+                      <span className="ml-2 text-xs text-slate-500">
+                        Transcript: {titleCase(m.transcription_status)}
+                      </span>
+                    )}
+                    {m.transcript && (
+                      <p className="mt-1 text-xs text-slate-600">{m.transcript}</p>
+                    )}
+                  </div>
+                  {canViewMedia && (
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="rounded-sm"
+                        disabled={mediaBusy === m.id}
+                        onClick={() => handleViewMedia(m.id)}
+                      >
+                        View
+                      </Button>
+                      {m.media_type === "audio" && canTranscribe && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-sm"
+                          disabled={mediaBusy === m.id}
+                          onClick={() => handleTranscribe(m.id)}
+                        >
+                          Transcribe
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
 
       {canClaim && (
         <Card className="mt-6 rounded-sm border-slate-200 p-6 shadow-none">

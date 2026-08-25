@@ -15,12 +15,11 @@ const isDevelopment = process.env.NODE_ENV === "development";
 let adapter;
 let pgliteInstance;
 
-if (isTest || isDevelopment) {
+if (isTest) {
   const { PGlite } = require("@electric-sql/pglite");
   const { PrismaPGlite } = require("pglite-prisma-adapter");
   if (!globalThis.__pglite) {
-    const dataDir = isTest ? "memory://" : "./pglite-dev-db";
-    globalThis.__pglite = new PGlite(dataDir);
+    globalThis.__pglite = new PGlite("memory://");
   }
   pgliteInstance = globalThis.__pglite;
   adapter = new PrismaPGlite(pgliteInstance);

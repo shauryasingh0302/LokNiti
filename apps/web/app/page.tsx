@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 import { Card } from "@repo/ui/components/card";
-import { api, type ImpactSummary } from "../lib/api";
+import { publicScorecard, type ImpactSummary } from "../lib/api";
 import { titleCase } from "../lib/format";
 
 async function getImpactSummary(): Promise<ImpactSummary | null> {
   try {
-    return await api.get<ImpactSummary>("/api/dashboard/public-scorecard");
+    return await publicScorecard();
   } catch {
     // The API may be unreachable in some environments (e.g. static builds) —
     // degrade to a stat-free landing page rather than failing to render.
