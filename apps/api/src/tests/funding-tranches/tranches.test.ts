@@ -18,10 +18,9 @@ describe("Tranches API endpoints", () => {
         milestone = await db.milestone.create({
             data: {
                 projectId: project.id,
-                title: "First half",
-                description: "Halfway there",
-                expectedCompletion: new Date(),
-                status: "pending"
+                name: "First half",
+                tranchePercent: 50,
+                dueDate: new Date(),
             }
         });
     });

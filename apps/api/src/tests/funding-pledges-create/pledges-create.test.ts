@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import { app } from "../../app";
 import db from "@repo/database";
@@ -10,7 +10,7 @@ describe("POST /api/funding/projects/:projectId/pledges", () => {
     let project: any;
 
     beforeEach(async () => {
-        testAuth = await createTestUser();
+        testAuth = await createTestUser("industry");
         project = await createProject();
     });
 
@@ -22,7 +22,7 @@ describe("POST /api/funding/projects/:projectId/pledges", () => {
 
     it("should create a pledge successfully", async () => {
         const response = await request(app)
-            .post(/api/funding/projects//pledges)
+            .post(`/api/funding/projects/${project.id}/pledges`)
             .set("Cookie", testAuth.cookie)
             .send({
                 amount: 500,
@@ -34,7 +34,7 @@ describe("POST /api/funding/projects/:projectId/pledges", () => {
 
     it("should fail without auth", async () => {
          const response = await request(app)
-            .post(/api/funding/projects//pledges)
+            .post(`/api/funding/projects/${project.id}/pledges`)
             .send({
                 amount: 500,
                 pledger_name: "Test Pledger"
@@ -45,7 +45,7 @@ describe("POST /api/funding/projects/:projectId/pledges", () => {
 
     it("should fail if validation fails", async () => {
         const response = await request(app)
-           .post(/api/funding/projects//pledges)
+           .post(`/api/funding/projects/${project.id}/pledges`)
            .set("Cookie", testAuth.cookie)
            .send({
                amount: -100 // invalid amount

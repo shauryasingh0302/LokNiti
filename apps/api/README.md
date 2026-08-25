@@ -73,6 +73,12 @@ cp .env.example .env
 | `TRANSCRIPTION_PROVIDER` | No | `none` | Audio transcription provider |
 | `MEDIA_SIGNING_SECRET` | No | falls back to `BETTER_AUTH_SECRET` | Signs time-limited media access URLs |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` | No | — | Funding payment links + webhook verification |
+| `AI_PROVIDER` | No | `groq` | Image-analysis provider to use (only `groq` is implemented) |
+| `GROQ_API_KEY` | No | — | Groq API key. Server-side only — never expose it to the browser. Analysis records `failed / not_configured` if unset |
+| `GROQ_VISION_MODEL` | No | `qwen/qwen3.6-27b` | Groq vision model used for evidence analysis |
+| `GROQ_BASE_URL` | No | `https://api.groq.com/openai/v1` | Groq's OpenAI-compatible API base URL |
+| `GROQ_MAX_COMPLETION_TOKENS` | No | `5000` | Token budget per analysis. Covers the model's hidden reasoning tokens and counts toward Groq's per-minute limit (8k on the free tier) |
+| `AI_REQUEST_TIMEOUT_MS` | No | `60000` | Per-request timeout for image analysis |
 
 `dotenv` loads `.env` from this directory (`apps/api/`) at startup.
 

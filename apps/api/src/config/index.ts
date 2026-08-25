@@ -39,6 +39,22 @@ export const config = {
   razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || "",
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
+
+  // AI image analysis. Groq is the current (temporary) vision provider; the
+  // provider is selected by name in services/ai so it can be swapped without
+  // touching the media/challenge flow. Groq exposes an OpenAI-compatible
+  // chat-completions endpoint, so no extra SDK is required.
+  aiProvider: process.env.AI_PROVIDER || "groq",
+  groqApiKey: process.env.GROQ_API_KEY || "",
+  groqBaseUrl: process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1",
+  groqVisionModel: process.env.GROQ_VISION_MODEL || "qwen/qwen3.6-27b",
+  // The default model reasons before answering, and those hidden reasoning
+  // tokens are billed against this budget (~3.4k observed for this prompt),
+  // so it cannot be small. It also counts toward Groq's per-minute token
+  // limit, which is 8k on the free tier — hence a default that leaves room
+  // for the ~2.4k prompt rather than the model's full ceiling.
+  groqMaxCompletionTokens: Number(process.env.GROQ_MAX_COMPLETION_TOKENS) || 5000,
+  aiRequestTimeoutMs: Number(process.env.AI_REQUEST_TIMEOUT_MS) || 60000,
 };
 
 // Signs/verifies time-limited media access URLs (replaces Supabase Storage's

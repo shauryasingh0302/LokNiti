@@ -2,7 +2,9 @@
 
 import { createAuthClient } from "better-auth/react";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const apiUrl = typeof window !== "undefined"
+  ? window.location.origin
+  : (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000");
 
 export const authClient = createAuthClient({
   baseURL: apiUrl,

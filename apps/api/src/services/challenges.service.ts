@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { NotFoundError } from "../lib/errors";
+import db from "@repo/database";
+import logger from "../config/logger";
+import { ForbiddenError, HttpError, NotFoundError } from "../lib/errors";
 import { haversineKm } from "../lib/geo";
+import { deleteFile } from "../lib/storage";
+import { recordAuditEvent } from "../repositories/audit.repository";
 import {
   createChallengeRecord,
+  deleteChallengeRecord,
   findChallengeById,
+  findChallengeForDeletion,
   listAllChallenges,
   listChallenges as listChallengesFromRepo,
   type ChallengeRecord,
@@ -258,22 +264,183 @@ const DOMAINS_IN_DECLARATION_ORDER: readonly Domain[] = [
   "public_service_delivery",
 ];
 
-export async function createChallenge(input: ChallengeCreateInput): Promise<ChallengeRecord> {
+// Returns the same public shape as the read endpoints (no reporter_id, with
+// can_delete) so a client can act on the response it just received without
+// re-fetching. `viewer` is absent for anonymous submissions, which stay
+// unowned and therefore undeletable.
+export async function createChallenge(
+  input: ChallengeCreateInput,
+  viewer?: Viewer,
+): Promise<PublicChallenge> {
   const id = randomUUID();
   const reference = `LN-${id.slice(0, 8).toUpperCase()}`;
   const analysis = await analyse(input);
-  return createChallengeRecord({ id, reference, status: "received", input, analysis });
+  const created = await createChallengeRecord({
+    id,
+    reference,
+    status: "received",
+    reporterId: viewer?.id ?? null,
+    input,
+    analysis,
+  });
+  return toPublicChallenge(created, { supportCount: 0, supported: false, viewer });
 }
 
-export async function listChallenges(filters: {
-  domain?: string;
-  district?: string;
-}): Promise<ChallengeRecord[]> {
-  return listChallengesFromRepo(filters);
+// The reader-facing shape: reporter_id is stripped (it is the submitter's
+// account id, not report data) and replaced by can_delete, which answers the
+// only question the UI actually has about it.
+export type PublicChallenge = Omit<ChallengeRecord, "reporter_id"> & {
+  support_count: number;
+  supported: boolean;
+  can_delete: boolean;
+};
+
+export interface Viewer {
+  id: string;
+  role: string;
 }
 
-export async function getChallenge(challengeId: string): Promise<ChallengeRecord> {
+// A report may be removed by the account that filed it, or by an admin.
+// Deliberately NOT by name/phone match: those fields are self-declared free
+// text on an endpoint that accepts anonymous submissions, so trusting them
+// would let anyone delete another citizen's report by typing their number.
+function canDelete(reporterId: string | null, viewer?: Viewer): boolean {
+  if (!viewer) return false;
+  if (viewer.role === "admin") return true;
+  return reporterId !== null && reporterId === viewer.id;
+}
+
+function toPublicChallenge(
+  challenge: ChallengeRecord,
+  extras: { supportCount: number; supported: boolean; viewer?: Viewer },
+): PublicChallenge {
+  const { reporter_id, ...rest } = challenge;
+  return {
+    ...rest,
+    support_count: extras.supportCount,
+    supported: extras.supported,
+    can_delete: canDelete(reporter_id, extras.viewer),
+  };
+}
+
+export async function listChallenges(
+  filters: { domain?: string; district?: string; mine?: boolean },
+  viewer?: Viewer
+): Promise<PublicChallenge[]> {
+  // `mine` is only meaningful for a signed-in caller: ownership lives in
+  // reporter_id, which anonymous submissions never set. An anonymous request
+  // therefore owns nothing and gets an empty list rather than the full feed.
+  const { mine, ...listFilters } = filters;
+  if (mine && !viewer) return [];
+  const challenges = await listChallengesFromRepo(
+    mine ? { ...listFilters, reporterId: viewer!.id } : listFilters,
+  );
+  const results = await Promise.all(
+    challenges.map(async (c) => {
+      const [supportCount, userSupport] = await Promise.all([
+        db.support.count({ where: { challengeId: c.id } }),
+        viewer
+          ? db.support.findUnique({ where: { userId_challengeId: { userId: viewer.id, challengeId: c.id } } })
+          : null,
+      ]);
+      return toPublicChallenge(c, { supportCount, supported: !!userSupport, viewer });
+    })
+  );
+  return results;
+}
+
+export async function getChallenge(
+  challengeId: string,
+  viewer?: Viewer
+): Promise<PublicChallenge> {
   const challenge = await findChallengeById(challengeId);
   if (!challenge) throw new NotFoundError("Challenge not found");
-  return challenge;
+
+  const [supportCount, userSupport] = await Promise.all([
+    db.support.count({ where: { challengeId } }),
+    viewer
+      ? db.support.findUnique({ where: { userId_challengeId: { userId: viewer.id, challengeId } } })
+      : null,
+  ]);
+
+  return toPublicChallenge(challenge, { supportCount, supported: !!userSupport, viewer });
+}
+
+// Removes a report the viewer filed, along with its evidence. Media assets,
+// their AI analyses, and supports go with it via ON DELETE CASCADE; the
+// uploaded files are unlinked from disk afterwards.
+export async function deleteChallenge(challengeId: string, viewer: Viewer): Promise<void> {
+  const challenge = await findChallengeForDeletion(challengeId);
+  if (!challenge) throw new NotFoundError("Challenge not found");
+
+  if (!canDelete(challenge.reporterId, viewer)) {
+    // Same message whether the report belongs to someone else or predates
+    // ownership tracking — a 403 that distinguishes them would confirm who
+    // filed what.
+    throw new ForbiddenError("You can only delete reports you filed");
+  }
+
+  // A claimed report is no longer just the reporter's: a faculty team has
+  // built a project, tasks, and possibly funding on top of it. Withdrawing it
+  // is a review decision, not a self-service delete.
+  if (challenge.projectId) {
+    throw new HttpError(
+      409,
+      "This report has been claimed by a project team and can no longer be deleted. Ask a reviewer to withdraw it.",
+    );
+  }
+
+  await db.$transaction(async (tx) => {
+    // Written before the delete so the audit trail outlives the report.
+    await recordAuditEvent(tx, {
+      entityType: "challenge",
+      entityId: challengeId,
+      eventType: "deleted",
+      actorId: viewer.id,
+      payload: {
+        reference: challenge.reference,
+        title: challenge.title,
+        deleted_by_role: viewer.role,
+        media_count: challenge.storagePaths.length,
+      },
+    });
+    await deleteChallengeRecord(tx, challengeId);
+  });
+
+  // After the transaction commits: an unlinked file cannot be recovered, and
+  // a failure here must not roll back a delete the user already saw succeed.
+  for (const storagePath of challenge.storagePaths) {
+    try {
+      await deleteFile(storagePath);
+    } catch (error) {
+      logger.warn(
+        { challengeId, storagePath, err: error instanceof Error ? error.message : String(error) },
+        "could not remove evidence file for a deleted report",
+      );
+    }
+  }
+}
+
+export async function supportChallenge(challengeId: string, userId: string): Promise<void> {
+  const challenge = await findChallengeById(challengeId);
+  if (!challenge) throw new NotFoundError("Challenge not found");
+
+  await db.support.upsert({
+    where: { userId_challengeId: { userId, challengeId } },
+    create: { userId, challengeId },
+    update: {},
+  });
+}
+
+export async function unsupportChallenge(challengeId: string, userId: string): Promise<void> {
+  const challenge = await findChallengeById(challengeId);
+  if (!challenge) throw new NotFoundError("Challenge not found");
+
+  try {
+    await db.support.delete({
+      where: { userId_challengeId: { userId, challengeId } },
+    });
+  } catch {
+    // Ignore if not supported
+  }
 }

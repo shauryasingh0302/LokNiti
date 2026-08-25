@@ -7,7 +7,16 @@ import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
 import { Card } from "@repo/ui/components/card";
 import { toast } from "sonner";
-import { ApiError, createChallenge, uploadChallengeMedia } from "../../../lib/api";
+import {
+  ApiError,
+  createChallenge,
+  uploadChallengeMedia,
+  type MediaAsset,
+} from "../../../lib/api";
+import {
+  AiAnalysisPending,
+  AiMediaAnalysis,
+} from "../../../components/media/ai-media-analysis";
 
 const MAX_FILES = 8;
 
@@ -15,6 +24,11 @@ export default function NewChallengePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  // Analysis runs server-side during the upload request, so "analysing" is
+  // simply the window while that request is in flight.
+  const [analysing, setAnalysing] = useState(false);
+  const [analysed, setAnalysed] = useState<MediaAsset[]>([]);
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -46,13 +60,30 @@ export default function NewChallengePage() {
         reporter_phone: form.reporter_phone || undefined,
       });
 
+      setSubmittedId(challenge.id);
+
       if (files.length > 0) {
+        setAnalysing(true);
         const results = await Promise.allSettled(
           files.map((file) => uploadChallengeMedia(challenge.id, file)),
         );
+        setAnalysing(false);
         const failed = results.filter((r) => r.status === "rejected").length;
         if (failed > 0) {
           toast.error(`${failed} of ${files.length} file(s) failed to upload`);
+        }
+        const uploaded = results
+          .filter(
+            (r): r is PromiseFulfilledResult<MediaAsset> => r.status === "fulfilled",
+          )
+          .map((r) => r.value)
+          .filter((asset) => asset.media_type === "image");
+        setAnalysed(uploaded);
+        if (uploaded.length > 0) {
+          // Hold on the results so the reporter can read the assessment
+          // before the page navigates away.
+          toast.success("Challenge submitted — see the AI analysis below");
+          return;
         }
       }
 
@@ -157,13 +188,41 @@ export default function NewChallengePage() {
 
           <Button
             type="submit"
-            disabled={loading}
+            disabled={loading || analysed.length > 0}
             className="w-full rounded-sm bg-black text-white hover:bg-slate-800"
           >
             {loading ? "Submitting…" : "Submit Challenge"}
           </Button>
         </form>
       </Card>
+
+      {(analysing || analysed.length > 0) && (
+        <section className="mt-6">
+          <h2 className="text-sm font-medium tracking-tight text-slate-900">
+            AI Media Analysis
+          </h2>
+          <div className="mt-2 space-y-3">
+            {analysing && <AiAnalysisPending />}
+            {analysed.map((asset) => (
+              <div key={asset.id}>
+                <p className="mb-1 text-xs text-slate-500">
+                  {asset.original_filename ?? asset.id}
+                </p>
+                <AiMediaAnalysis analysis={asset.analysis} />
+              </div>
+            ))}
+          </div>
+          {analysed.length > 0 && (
+            <Button
+              type="button"
+              onClick={() => submittedId && router.push(`/challenges/${submittedId}`)}
+              className="mt-4 w-full rounded-sm bg-black text-white hover:bg-slate-800"
+            >
+              View report
+            </Button>
+          )}
+        </section>
+      )}
     </div>
   );
 }

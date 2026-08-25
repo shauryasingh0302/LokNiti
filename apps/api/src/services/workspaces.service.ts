@@ -77,13 +77,14 @@ export async function mapCredits(
 export async function postMessage(
   projectId: string,
   input: MessageCreateInput,
-  actor: { id: string; name: string },
+  actor: { id: string; name: string; role?: string | null },
 ): Promise<MessageRecord> {
   await requireProject(projectId);
   return createMessage({
     projectId,
     senderId: actor.id,
     senderName: actor.name,
+    senderRole: actor.role,
     body: input.body,
   });
 }

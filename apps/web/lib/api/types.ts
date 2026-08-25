@@ -62,6 +62,10 @@ export interface Challenge {
   };
   created_at: string;
   updated_at: string;
+  /** True when the signed-in viewer filed this report (or is an admin). */
+  can_delete?: boolean;
+  support_count?: number;
+  supported?: boolean;
 }
 
 export interface ReviewQueueItem {
@@ -113,6 +117,7 @@ export interface ProjectMessage {
   project_id: string;
   sender_id: string | null;
   sender_name: string;
+  sender_role: string | null;
   body: string;
   created_at: string;
 }
@@ -245,6 +250,33 @@ export interface AuditEvent {
   created_at: string;
 }
 
+// AI analysis of one media asset, produced by the backend's configured
+// provider (Groq today). An assessment, never a forensic verdict — see
+// apps/api/src/services/ai.
+export interface MediaAnalysis {
+  media_id: string;
+  provider: string;
+  model: string;
+  /** "completed" | "failed" | "skipped" */
+  status: string;
+  /** A Domain value, not free text. */
+  category: string | null;
+  severity: string | null;
+  confidence: number | null;
+  priority_score: number | null;
+  /** "likely_authentic" | "potentially_manipulated" | "uncertain" */
+  authenticity: string | null;
+  duplicate_likelihood: number | null;
+  failure_reason: string | null;
+  observations: string[];
+  is_civic_issue: boolean | null;
+  summary: string | null;
+  subcategory: string | null;
+  analyzed_at: string;
+  /** Only returned to reviewer roles. */
+  raw_result?: unknown;
+}
+
 export interface MediaAsset {
   id: string;
   challenge_id: string;
@@ -259,6 +291,7 @@ export interface MediaAsset {
   transcript: string | null;
   transcript_language: string | null;
   created_at: string;
+  analysis?: MediaAnalysis | null;
 }
 
 export interface MediaAccess {

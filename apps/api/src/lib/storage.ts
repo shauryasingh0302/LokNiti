@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { config } from "../config";
 
@@ -21,4 +21,12 @@ export async function saveFile(storagePath: string, content: Buffer): Promise<vo
 
 export async function loadFile(storagePath: string): Promise<Buffer> {
   return readFile(resolvePath(storagePath));
+}
+
+// Best-effort removal of a stored upload. Used when a report is deleted, so
+// the bytes do not outlive the row that pointed at them. A missing file is
+// not an error: the DB row is the source of truth, and failing the delete
+// over an already-absent file would leave the caller unable to proceed.
+export async function deleteFile(storagePath: string): Promise<void> {
+  await rm(resolvePath(storagePath), { force: true });
 }

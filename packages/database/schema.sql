@@ -702,3 +702,70 @@ ALTER TABLE "project_messages" ADD CONSTRAINT "project_messages_project_id_fkey"
 -- AddForeignKey
 ALTER TABLE "project_messages" ADD CONSTRAINT "project_messages_sender_id_fkey" FOREIGN KEY ("sender_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+-- CreateTable
+-- NOTE: "supports" and "media_analyses" are appended here (rather than in
+-- declaration order) so the tables they reference already exist when this
+-- file is replayed top-to-bottom into the pglite test database.
+CREATE TABLE "supports" (
+    "id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "challenge_id" TEXT NOT NULL,
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "supports_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "supports_user_id_challenge_id_key" ON "supports"("user_id", "challenge_id");
+
+-- CreateIndex
+CREATE INDEX "supports_user_id_idx" ON "supports"("user_id");
+
+-- CreateIndex
+CREATE INDEX "supports_challenge_id_idx" ON "supports"("challenge_id");
+
+-- AddForeignKey
+ALTER TABLE "supports" ADD CONSTRAINT "supports_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "supports" ADD CONSTRAINT "supports_challenge_id_fkey" FOREIGN KEY ("challenge_id") REFERENCES "challenges"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- CreateTable
+CREATE TABLE "media_analyses" (
+    "id" TEXT NOT NULL,
+    "media_asset_id" TEXT NOT NULL,
+    "provider" VARCHAR(50) NOT NULL,
+    "model" VARCHAR(50) NOT NULL,
+    "status" VARCHAR(30) NOT NULL,
+    "category" VARCHAR(100),
+    "severity" VARCHAR(30),
+    "confidence" DOUBLE PRECISION,
+    "priority_score" INTEGER,
+    "authenticity" VARCHAR(50),
+    "duplicate_likelihood" DOUBLE PRECISION,
+    "failure_reason" VARCHAR(400),
+    "raw_result" JSONB NOT NULL DEFAULT '{}',
+    "observations" JSONB NOT NULL DEFAULT '[]',
+    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "analyzed_at" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "media_analyses_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "media_analyses_media_asset_id_key" ON "media_analyses"("media_asset_id");
+
+-- CreateIndex
+CREATE INDEX "media_analyses_status_idx" ON "media_analyses"("status");
+
+-- AddForeignKey
+ALTER TABLE "media_analyses" ADD CONSTRAINT "media_analyses_media_asset_id_fkey" FOREIGN KEY ("media_asset_id") REFERENCES "media_assets"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AlterTable
+ALTER TABLE "challenges" ADD COLUMN     "reporter_id" TEXT;
+
+-- CreateIndex
+CREATE INDEX "challenges_reporter_id_idx" ON "challenges"("reporter_id");
+
+-- AddForeignKey
+ALTER TABLE "challenges" ADD CONSTRAINT "challenges_reporter_id_fkey" FOREIGN KEY ("reporter_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;

@@ -12,6 +12,7 @@ export interface AuthenticatedUser {
   role: UserRole;
   district: string | null;
   institution: string | null;
+  phone: string | null;
 }
 
 function toAuthenticatedUser(sessionUser: {
@@ -21,6 +22,7 @@ function toAuthenticatedUser(sessionUser: {
   role?: string | null;
   district?: string | null;
   institution?: string | null;
+  phone?: string | null;
 }): AuthenticatedUser {
   const role = sessionUser.role && isUserRole(sessionUser.role) ? sessionUser.role : "citizen";
   return {
@@ -30,6 +32,7 @@ function toAuthenticatedUser(sessionUser: {
     role,
     district: sessionUser.district ?? null,
     institution: sessionUser.institution ?? null,
+    phone: sessionUser.phone ?? null,
   };
 }
 

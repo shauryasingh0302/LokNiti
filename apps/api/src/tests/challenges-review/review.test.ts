@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import { app } from "../../app";
 import db from "@repo/database";
@@ -46,7 +46,7 @@ describe("POST /api/challenges/:challengeId/review", () => {
         };
 
         const response = await request(app)
-            .post(/api/challenges//review)
+            .post(`/api/challenges/${challengeId}/review`)
             .set("Cookie", adminAuth.cookie)
             .send(payload);
             
@@ -76,7 +76,7 @@ describe("POST /api/challenges/:challengeId/review", () => {
         };
 
         const response = await request(app)
-            .post(/api/challenges//review)
+            .post(`/api/challenges/${challengeId}/review`)
             .set("Cookie", adminAuth.cookie)
             .send(payload);
             
@@ -92,7 +92,7 @@ describe("POST /api/challenges/:challengeId/review", () => {
         };
 
         const response = await request(app)
-            .post(/api/challenges//review)
+            .post(`/api/challenges/${challengeId}/review`)
             .set("Cookie", adminAuth.cookie)
             .send(payload);
             
@@ -106,7 +106,7 @@ describe("POST /api/challenges/:challengeId/review", () => {
         };
 
         const response = await request(app)
-            .post(/api/challenges//review)
+            .post(`/api/challenges/${challengeId}/review`)
             .set("Cookie", normalUserAuth.cookie)
             .send(payload);
             

@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const API_URL = "";
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface ApiErrorDetail {
@@ -34,7 +34,8 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const isFormData = init?.body instanceof FormData;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    const baseUrl = typeof window === "undefined" ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000") : API_URL;
+    res = await fetch(`${baseUrl}${path}`, {
       ...init,
       credentials: "include",
       // FormData sets its own multipart Content-Type (with boundary) — never
@@ -77,4 +78,6 @@ export const api = {
     apiFetch<T>(path, { method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
   upload: <T>(path: string, formData: FormData) =>
     apiFetch<T>(path, { method: "POST", body: formData }),
+  delete: <T>(path: string) =>
+    apiFetch<T>(path, { method: "DELETE" }),
 };

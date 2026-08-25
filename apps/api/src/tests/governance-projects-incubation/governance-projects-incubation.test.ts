@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import { app } from "../../app";
 import db from "@repo/database";
@@ -25,13 +25,13 @@ describe("PUT /api/governance/projects/:projectId/incubation", () => {
   });
 
   it("should return 401 if not authenticated", async () => {
-    const res = await request(app).put(/api/governance/projects//incubation);
+    const res = await request(app).put(`/api/governance/projects/${projectId}/incubation`);
     expect(res.status).toBe(401);
   });
 
   it("should return 403 if user is not authorized", async () => {
     const res = await request(app)
-      .put(/api/governance/projects//incubation)
+      .put(`/api/governance/projects/${projectId}/incubation`)
       .set("Cookie", regularUser.cookie)
       .send({ 
         venture_name: "Test Venture",
@@ -45,7 +45,7 @@ describe("PUT /api/governance/projects/:projectId/incubation", () => {
 
   it("should update project incubation status successfully", async () => {
     const res = await request(app)
-      .put(/api/governance/projects//incubation)
+      .put(`/api/governance/projects/${projectId}/incubation`)
       .set("Cookie", adminUser.cookie)
       .send({ 
         venture_name: "Test Venture",

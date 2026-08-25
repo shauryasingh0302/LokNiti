@@ -67,6 +67,8 @@ model User {
   incubationSubmissions IncubationPackage[]
   projectMessages       ProjectMessage[]
   notifications         NotificationRecord[]
+  supports              Support[]
+  reportedChallenges    Challenge[]          @relation("ChallengeReporter")
 
   @@index([createdAt]) // Sorting users by "Newest" and also B-Tree makes this O(log N) but its tradeoff is slight write overhead.
   @@index([district])
@@ -173,6 +175,12 @@ model Challenge {
   description String @db.Text
   language    String @default("hi") @db.VarChar(20)
 
+  // The account that filed the report, when it was filed while signed in.
+  // reporterName/reporterPhone are self-declared text and are NOT identity —
+  // this is the only field ownership checks (e.g. deletion) may rely on.
+  // Null for anonymous submissions and for rows created before this existed.
+  reporterId    String? @map("reporter_id")
+  reporter      User?   @relation("ChallengeReporter", fields: [reporterId], references: [id], onDelete: SetNull)
   reporterName  String? @map("reporter_name") @db.VarChar(100)
   reporterPhone String? @map("reporter_phone") @db.VarChar(20)
 
@@ -205,6 +213,7 @@ model Challenge {
 
   mediaAssets MediaAsset[]
   project     Project?
+  supports    Support[]
 
   @@index([district])
   @@index([locality])
@@ -213,6 +222,7 @@ model Challenge {
   @@index([priorityScore])
   @@index([needsManualReview])
   @@index([reviewStatus])
+  @@index([reporterId])
   @@map("challenges")
 }
 
@@ -239,6 +249,7 @@ model MediaAsset {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   deploymentVerifications DeploymentVerificationRecord[]
+  analysis                MediaAnalysis?
 
   @@index([challengeId])
   @@index([contentHash])
@@ -631,4 +642,45 @@ model AuditEvent {
   @@index([eventType])
   @@index([createdAt])
   @@map("audit_events")
+}
+
+model Support {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId String    @map("challenge_id")
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([userId, challengeId])
+  @@index([userId])
+  @@index([challengeId])
+  @@map("supports")
+}
+
+model MediaAnalysis {
+  id                    String     @id @default(cuid())
+  mediaAssetId          String     @unique @map("media_asset_id")
+  mediaAsset            MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  provider              String     @db.VarChar(50)
+  model                 String     @db.VarChar(50)
+  status                String     @db.VarChar(30)
+  category              String?    @db.VarChar(100)
+  severity              String?    @db.VarChar(30)
+  confidence            Float?
+  priorityScore         Int?       @map("priority_score")
+  authenticity          String?    @db.VarChar(50)
+  duplicateLikelihood   Float?     @map("duplicate_likelihood")
+  // Why the provider could not produce a result, for the retry / manual
+  // review flow ("timeout", "provider_error", ...). Null on success.
+  failureReason         String?    @map("failure_reason") @db.VarChar(400)
+  rawResult             Json       @default("{}") @map("raw_result")
+  observations          Json       @default("[]") @map("observations")
+  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  // Rewritten on every re-analysis, so this is the time of the attempt this
+  // row describes (createdAt stays at the first attempt).
+  analyzedAt            DateTime   @updatedAt @map("analyzed_at") @db.Timestamptz(3)
+
+  @@index([status])
+  @@map("media_analyses")
 }

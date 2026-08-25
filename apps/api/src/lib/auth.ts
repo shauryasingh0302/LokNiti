@@ -1,4 +1,5 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { APIError } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import db from "@repo/database";
 import {
@@ -35,7 +36,7 @@ export const auth = betterAuth({
     provider: "postgresql",
     transaction: false,
   }),
-  appName: "CollabX",
+  appName: "LokNiti",
   baseURL: config.nextPublicApiUrl,
   basePath: "/api/auth",
   secret: config.betterAuthSecret,
@@ -69,7 +70,7 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    requireEmailVerification: isProduction,
+    requireEmailVerification: isProduction || isTest,
     sendResetPassword: async ({ user, url }) => {
       // Fire-and-forget: avoids leaking account existence via response timing.
       void sendPasswordResetEmail({
@@ -93,6 +94,36 @@ export const auth = betterAuth({
   session: {
     expiresIn: 7 * 24 * 60 * 60, // Session expires after 7 days
     updateAge: 24 * 60 * 60, // Session update after one day
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        // users.banned/banReason/banExpires existed but nothing read them, so a
+        // banned user could still sign in. Blocking session creation covers
+        // every entry point (credentials, OAuth callback, verification
+        // auto-sign-in) in one place. BANNED_USER is better-auth's own code for
+        // this, so the response stays the same if the admin plugin is added.
+        before: async (session) => {
+          const user = await db.user.findUnique({
+            where: { id: session.userId },
+            select: { banned: true, banExpires: true },
+          });
+          if (!user?.banned) return;
+          const banLifted = user.banExpires && user.banExpires <= new Date();
+          if (banLifted) {
+            await db.user.update({
+              where: { id: session.userId },
+              data: { banned: false, banReason: null, banExpires: null },
+            });
+            return;
+          }
+          throw new APIError("FORBIDDEN", {
+            code: "BANNED_USER",
+            message: "You have been banned from this application",
+          });
+        },
+      },
+    },
   },
   account: {
     accountLinking: {

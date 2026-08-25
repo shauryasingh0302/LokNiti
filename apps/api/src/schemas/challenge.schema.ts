@@ -58,6 +58,14 @@ export type ChallengeCreateInput = z.infer<typeof challengeCreateSchema>;
 export const browseChallengesQuerySchema = z.object({
   domain: z.enum(DOMAINS).optional(),
   district: z.string().min(2).optional(),
+  // Restrict the listing to reports filed by the requesting account. Resolved
+  // from the session's reporter_id, never from reporter_name/reporter_phone —
+  // those are self-declared free text on an endpoint that also accepts
+  // anonymous submissions (see canDelete in challenges.service.ts).
+  mine: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => value === "true"),
 });
 
 export const challengeReviewSchema = z.object({

@@ -15,6 +15,12 @@ import {
   updateTranscriptionStatus,
   type MediaAssetRecord,
 } from "../repositories/media.repository";
+import {
+  listAnalysesByMediaIds,
+  type MediaAnalysisRecord,
+  type MediaAnalysisRecordWithRaw,
+} from "../repositories/mediaAnalysis.repository";
+import { analyzeMediaAsset, analyzeStoredMedia } from "./mediaAnalysis.service";
 
 // Ported from backend/app/services/media.py.
 const ALLOWED_MIME_TYPES = new Set([
@@ -101,10 +107,36 @@ export interface UploadFileInput {
   originalname: string | undefined;
 }
 
+// A media asset plus the AI analysis of it, if one has been produced.
+// `analysis.raw_result` is only populated for reviewer roles (see
+// withAnalyses) — citizens see the normalized summary only.
+export type MediaAssetWithAnalysis = MediaAssetRecord & {
+  analysis: MediaAnalysisRecord | MediaAnalysisRecordWithRaw | null;
+};
+
+function stripRaw(analysis: MediaAnalysisRecordWithRaw): MediaAnalysisRecord {
+  const { raw_result: _raw, ...rest } = analysis;
+  return rest;
+}
+
+async function withAnalyses(
+  assets: MediaAssetRecord[],
+  includeRaw: boolean,
+): Promise<MediaAssetWithAnalysis[]> {
+  const analyses = await listAnalysesByMediaIds(assets.map((asset) => asset.id));
+  return assets.map((asset) => {
+    const analysis = analyses.get(asset.id) ?? null;
+    return {
+      ...asset,
+      analysis: analysis ? (includeRaw ? analysis : stripRaw(analysis)) : null,
+    };
+  });
+}
+
 export async function uploadMedia(
   challengeId: string,
   file: UploadFileInput,
-): Promise<MediaAssetRecord> {
+): Promise<MediaAssetWithAnalysis> {
   const mimeType = (file.mimetype || "application/octet-stream").toLowerCase();
   if (!ALLOWED_MIME_TYPES.has(mimeType)) {
     throw new HttpError(415, "Unsupported file type");
@@ -136,7 +168,7 @@ export async function uploadMedia(
     contentHash,
   );
 
-  return createMediaAsset(
+  const asset = await createMediaAsset(
     {
       id: assetId,
       challengeId,
@@ -152,13 +184,40 @@ export async function uploadMedia(
     },
     reviewReason,
   );
+
+  // Images are analysed inline so the upload response already carries the
+  // assessment the reporter is shown. analyzeStoredMedia absorbs provider
+  // failures into a "failed" row, so this cannot reject the upload.
+  if (kind !== "image") return { ...asset, analysis: null };
+  const analysis = await analyzeStoredMedia({ ...asset, storage_path: storagePath });
+  return { ...asset, analysis: stripRaw(analysis) };
 }
 
-export async function listMedia(challengeId: string): Promise<MediaAssetRecord[]> {
+export async function listMedia(
+  challengeId: string,
+  options: { includeRaw?: boolean } = {},
+): Promise<MediaAssetWithAnalysis[]> {
   if (!(await challengeExists(challengeId))) {
     throw new NotFoundError("Challenge not found");
   }
-  return listMediaByChallengeId(challengeId);
+  const assets = await listMediaByChallengeId(challengeId);
+  return withAnalyses(assets, options.includeRaw ?? false);
+}
+
+// Re-runs analysis for one asset. Backs the retry offered when an earlier
+// attempt failed; also the entry point for analysing media uploaded before
+// a provider was configured.
+export async function requestAnalysis(
+  challengeId: string,
+  mediaId: string,
+  options: { includeRaw?: boolean } = {},
+): Promise<MediaAnalysisRecord | MediaAnalysisRecordWithRaw> {
+  const media = await findMediaById(mediaId);
+  if (!media || media.challenge_id !== challengeId) {
+    throw new NotFoundError("Media asset not found");
+  }
+  const analysis = await analyzeMediaAsset(mediaId);
+  return options.includeRaw ? analysis : stripRaw(analysis);
 }
 
 export interface MediaAccess {

@@ -12,6 +12,12 @@ export interface ChallengeRecord {
   language: string;
   reporter_name: string | null;
   reporter_phone: string | null;
+  /**
+   * Owning account, or null for anonymous/legacy reports. Internal only —
+   * services strip this before responding (it is identity, not report data);
+   * they expose the derived `can_delete` flag instead.
+   */
+  reporter_id: string | null;
   location: {
     district: string;
     locality: string;
@@ -42,6 +48,7 @@ function toChallengeRecord(row: ChallengeRow): ChallengeRecord {
     language: row.language,
     reporter_name: row.reporterName,
     reporter_phone: row.reporterPhone,
+    reporter_id: row.reporterId,
     location: {
       district: row.district,
       locality: row.locality,
@@ -70,6 +77,7 @@ export async function listAllChallenges(): Promise<ChallengeRecord[]> {
 export async function listChallenges(filters: {
   domain?: string;
   district?: string;
+  reporterId?: string;
 }): Promise<ChallengeRecord[]> {
   const rows = await db.challenge.findMany({
     where: {
@@ -77,6 +85,7 @@ export async function listChallenges(filters: {
       ...(filters.district
         ? { district: { equals: filters.district, mode: "insensitive" } }
         : {}),
+      ...(filters.reporterId ? { reporterId: filters.reporterId } : {}),
     },
     orderBy: { createdAt: "desc" },
   });
@@ -92,6 +101,8 @@ export interface CreateChallengeParams {
   id: string;
   reference: string;
   status: string;
+  /** Signed-in submitter, or null when the report is filed anonymously. */
+  reporterId: string | null;
   input: ChallengeCreateInput;
   analysis: {
     domain: string;
@@ -123,6 +134,7 @@ export async function createChallengeRecord(
       title: input.title,
       description: input.description,
       language: input.language,
+      reporterId: params.reporterId,
       reporterName: input.reporter_name ?? null,
       reporterPhone: input.reporter_phone ?? null,
       district: input.location.district,
@@ -193,4 +205,56 @@ export async function applyChallengeReview(
     },
   });
   return toChallengeRecord(row);
+}
+
+// Everything a deletion decision needs, without loading the whole record.
+export interface ChallengeDeletionContext {
+  id: string;
+  reference: string;
+  title: string;
+  reporterId: string | null;
+  /** Set once a faculty team has claimed the report and opened a project. */
+  projectId: string | null;
+  /** storage_path of every uploaded evidence file, for cleanup after delete. */
+  storagePaths: string[];
+}
+
+export async function findChallengeForDeletion(
+  id: string,
+): Promise<ChallengeDeletionContext | null> {
+  const row = await db.challenge.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      reference: true,
+      title: true,
+      reporterId: true,
+      project: { select: { id: true } },
+      mediaAssets: { select: { storagePath: true } },
+    },
+  });
+  if (!row) return null;
+  return {
+    id: row.id,
+    reference: row.reference,
+    title: row.title,
+    reporterId: row.reporterId,
+    projectId: row.project?.id ?? null,
+    storagePaths: row.mediaAssets.map((asset) => asset.storagePath),
+  };
+}
+
+// Media assets (and their AI analyses) and supports are removed by ON DELETE
+// CASCADE. The self-referential duplicate_of FK is not cascading, so any
+// report previously merged into this one is detached first — otherwise the
+// delete fails on a foreign key violation. Those reports stay, unlinked.
+export async function deleteChallengeRecord(
+  tx: Prisma.TransactionClient,
+  challengeId: string,
+): Promise<void> {
+  await tx.challenge.updateMany({
+    where: { duplicateOfId: challengeId },
+    data: { duplicateOfId: null },
+  });
+  await tx.challenge.delete({ where: { id: challengeId } });
 }

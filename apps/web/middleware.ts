@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 const AUTH_ONLY_ROUTES = ["/login", "/signup"];
-const PROTECTED_ROUTES = ["/workspace"];
+const PROTECTED_ROUTES = ["/workspace", "/dashboard"];
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;

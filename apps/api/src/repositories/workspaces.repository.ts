@@ -33,6 +33,7 @@ export interface MessageRecord {
   project_id: string;
   sender_id: string | null;
   sender_name: string;
+  sender_role: string | null;
   body: string;
   created_at: Date;
 }
@@ -127,7 +128,7 @@ export async function getWorkspaceData(projectId: string): Promise<WorkspaceReco
     db.projectMessage.findMany({
       where: { projectId },
       orderBy: { createdAt: "asc" },
-      include: { sender: { select: { name: true } } },
+      include: { sender: { select: { name: true, role: true } } },
     }),
     db.priorArtSearch.findMany({ where: { projectId }, orderBy: { createdAt: "desc" } }),
   ]);
@@ -139,6 +140,7 @@ export async function getWorkspaceData(projectId: string): Promise<WorkspaceReco
       project_id: row.projectId,
       sender_id: row.senderId,
       sender_name: row.sender?.name || "LokNiti member",
+      sender_role: row.sender?.role || null,
       body: row.body,
       created_at: row.createdAt,
     })),
@@ -213,15 +215,17 @@ export interface CreateMessageParams {
   body: string;
 }
 
-export async function createMessage(params: CreateMessageParams): Promise<MessageRecord> {
+export async function createMessage(params: CreateMessageParams & { senderRole?: string | null }): Promise<MessageRecord> {
   const row = await db.projectMessage.create({
     data: { projectId: params.projectId, senderId: params.senderId, body: params.body },
+    include: { sender: { select: { role: true } } },
   });
   return {
     id: row.id,
     project_id: row.projectId,
     sender_id: row.senderId,
     sender_name: params.senderName,
+    sender_role: row.sender?.role || params.senderRole || null,
     body: row.body,
     created_at: row.createdAt,
   };

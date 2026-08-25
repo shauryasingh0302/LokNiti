@@ -3,6 +3,7 @@ import multer from "multer";
 import {
   accessChallengeMedia,
   addChallengeMedia,
+  analyzeChallengeMedia,
   challengeMedia,
   downloadMediaFile,
   transcribeChallengeMedia,
@@ -31,6 +32,14 @@ challengeMediaRouter.post(
   "/:mediaId/access",
   requireRoles("faculty", "panchayat", "government", "admin"),
   accessChallengeMedia,
+);
+// Re-runs AI image analysis for one asset. Analysis already runs inline on
+// upload; this is the retry path for a failed attempt, so it is restricted to
+// the same reviewer roles that act on the result.
+challengeMediaRouter.post(
+  "/:mediaId/analyze",
+  requireRoles("faculty", "panchayat", "government", "admin"),
+  analyzeChallengeMedia,
 );
 challengeMediaRouter.post(
   "/:mediaId/transcribe",

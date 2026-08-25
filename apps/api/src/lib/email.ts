@@ -33,7 +33,7 @@ export async function sendVerificationEmail({
     await resend.emails.send({
       from: FROM_EMAIL,
       to: email,
-      subject: "Verify your CollabX email",
+      subject: "Verify your LokNiti email",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2>Verify Your Email</h2>
@@ -79,7 +79,7 @@ export async function sendPasswordResetEmail({
     await resend.emails.send({
       from: FROM_EMAIL,
       to: email,
-      subject: "Reset your CollabX password",
+      subject: "Reset your LokNiti password",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2>Reset Your Password</h2>

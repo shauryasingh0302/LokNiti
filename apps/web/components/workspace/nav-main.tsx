@@ -3,15 +3,16 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
-  ClipboardCheck,
-  FileText,
-  Gavel,
-  LandPlot,
   LayoutDashboard,
-  Lightbulb,
+  FileText,
   ListChecks,
-  Rocket,
-  ShoppingBag,
+  LandPlot,
+  ClipboardCheck,
+  Bell,
+  Gavel,
+  User,
+  Settings,
+  ShieldAlert,
 } from "lucide-react";
 import {
   SidebarGroup,
@@ -30,28 +31,63 @@ interface NavItem {
   roles?: string[];
 }
 
-const mainMenuItems: NavItem[] = [
-  { id: "dashboard", title: "Workspace", url: "/workspace", icon: LayoutDashboard },
-  { id: "challenges", title: "Challenges", url: "/challenges", icon: FileText },
-  { id: "projects", title: "Projects", url: "/workspace/projects", icon: Rocket },
-  { id: "review-queue", title: "Review Queue", url: "/workspace/review-queue", icon: ClipboardCheck },
-  { id: "marketplace", title: "Marketplace", url: "/workspace/marketplace", icon: ShoppingBag },
-  { id: "incubation", title: "Incubation", url: "/workspace/incubation", icon: Lightbulb },
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const groups: NavGroup[] = [
   {
-    id: "audit",
-    title: "Audit Trail",
-    url: "/workspace/audit",
-    icon: Gavel,
-    roles: ["government", "admin"],
+    label: "Main",
+    items: [
+      { id: "home", title: "Home", url: "/workspace", icon: LayoutDashboard },
+      { id: "report-issue", title: "Report an Issue", url: "/challenges/new", icon: FileText },
+      { id: "issues", title: "Browse Issues", url: "/challenges", icon: ListChecks },
+      { id: "map", title: "Map View", url: "/workspace/map", icon: LandPlot },
+      { id: "my-reports", title: "My Reports", url: "/workspace/my-reports", icon: ClipboardCheck },
+      { id: "notifications", title: "Notifications", url: "/workspace/notifications", icon: Bell },
+    ],
   },
   {
-    id: "government",
-    title: "Government Dashboard",
-    url: "/workspace/government",
-    icon: LandPlot,
-    roles: ["government", "admin"],
+    label: "Accountability",
+    items: [
+      { id: "authorities", title: "Authorities", url: "/workspace/authorities", icon: Gavel },
+      { id: "scorecard", title: "Leaderboard", url: "/workspace/scorecard", icon: ListChecks },
+    ],
   },
-  { id: "scorecard", title: "Impact Scorecard", url: "/dashboard", icon: ListChecks },
+  {
+    label: "Profile",
+    items: [
+      { id: "profile", title: "My Profile", url: "/workspace/profile", icon: User },
+      { id: "settings", title: "Settings", url: "/workspace/settings", icon: Settings },
+    ],
+  },
+  {
+    label: "Administration",
+    items: [
+      {
+        id: "government",
+        title: "Government Dashboard",
+        url: "/workspace/government",
+        icon: ShieldAlert,
+        roles: ["government", "admin"],
+      },
+      {
+        id: "audit",
+        title: "Audit Trail",
+        url: "/workspace/audit",
+        icon: Gavel,
+        roles: ["government", "admin"],
+      },
+      {
+        id: "review-queue",
+        title: "Review Queue",
+        url: "/workspace/review-queue",
+        icon: ClipboardCheck,
+        roles: ["government", "admin"],
+      },
+    ],
+  },
 ];
 
 export function NavMain() {
@@ -59,30 +95,41 @@ export function NavMain() {
   const { data: session } = authClient.useSession();
   const role = (session?.user as { role?: string } | undefined)?.role;
 
-  const items = mainMenuItems.filter((item) => !item.roles || (role && item.roles.includes(role)));
-
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel>Navigation</SidebarGroupLabel>
-      <SidebarMenu>
-        {items.map((item) => {
-          const isActive = pathname === item.url;
-          return (
-            <SidebarMenuItem key={item.id}>
-              <SidebarMenuButton
-                asChild
-                isActive={isActive}
-                tooltip={item.title}
-              >
-                <Link href={item.url} className="flex items-center gap-2">
-                  <item.icon className="h-4 w-4" />
-                  <span className="font-normal">{item.title}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          );
-        })}
-      </SidebarMenu>
-    </SidebarGroup>
+    <>
+      {groups.map((group) => {
+        // Only show group if it has items visible to the current role
+        const visibleItems = group.items.filter(
+          (item) => !item.roles || (role && item.roles.includes(role))
+        );
+
+        if (visibleItems.length === 0) return null;
+
+        return (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarMenu>
+              {visibleItems.map((item) => {
+                const isActive = pathname === item.url;
+                return (
+                  <SidebarMenuItem key={item.id}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isActive}
+                      tooltip={item.title}
+                    >
+                      <Link href={item.url} className="flex items-center gap-2">
+                        <item.icon className="h-4 w-4" />
+                        <span className="font-normal">{item.title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
+        );
+      })}
+    </>
   );
 }

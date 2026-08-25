@@ -9,6 +9,11 @@ import { Input } from "@repo/ui/components/input";
 import { Card } from "@repo/ui/components/card";
 import { toast } from "sonner";
 import EngineIllustration from "../../../components/groundwork-landing/engine-illustration";
+import {
+  normalizeAuthError,
+  validateSignInForm,
+  type AuthFormError,
+} from "../../../lib/auth/errors";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,48 +21,83 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<AuthFormError | null>(null);
+
+  // Any edit invalidates whatever the last attempt reported, so the form never
+  // shows a message that no longer matches what's in the inputs.
+  const clearError = (field: string) => {
+    setErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
+    setFormError(null);
+  };
+
+  const isInvalid = (field: string) =>
+    Boolean(errors[field]) || Boolean(formError?.invalidFields.includes(field));
+
+  const applyFailure = (cause: unknown) => {
+    const failure = normalizeAuthError(cause, "signIn");
+    setFormError(failure);
+    setErrors(failure.fieldErrors);
+  };
 
   const handleLogin = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (loading) return; // guards Enter-key double submits
 
-    if (!email || !password) {
-      setErrors({
-        email: !email ? "Email is required" : "",
-        password: !password ? "Password is required" : "",
-      });
+    const trimmedEmail = email.trim();
+    const validationErrors = validateSignInForm({ email: trimmedEmail, password });
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      setFormError(null);
       return;
     }
 
+    setErrors({});
+    setFormError(null);
     setLoading(true);
+    let navigating = false;
     try {
-      const { error } = await authClient.signIn.email({ email, password });
+      // Resolves with `{ error }` for HTTP failures; throws for network ones.
+      const { error } = await authClient.signIn.email({
+        email: trimmedEmail,
+        password,
+      });
 
       if (error) {
-        toast.error(error.message || "Login failed");
+        applyFailure(error);
         return;
       }
 
       toast.success("Logged in successfully!");
+      navigating = true;
       router.push("/workspace");
+    } catch (err) {
+      applyFailure(err);
     } finally {
-      setLoading(false);
+      if (!navigating) setLoading(false);
     }
   };
 
-  const handleGoogleSignin = async () => {
-    const { error } = await authClient.signIn.social({
-      provider: "google",
-      callbackURL: `${window.location.origin}/workspace`,
-    });
-    if (error) toast.error(error.message || "Google sign-in failed");
-  };
-
-  const handleGithubSignin = async () => {
-    const { error } = await authClient.signIn.social({
-      provider: "github",
-      callbackURL: `${window.location.origin}/workspace`,
-    });
-    if (error) toast.error(error.message || "GitHub sign-in failed");
+  const handleSocialSignin = async (provider: "google" | "github") => {
+    if (loading) return;
+    setErrors({});
+    setFormError(null);
+    setLoading(true);
+    let redirecting = false;
+    try {
+      const { error } = await authClient.signIn.social({
+        provider,
+        callbackURL: `${window.location.origin}/workspace`,
+      });
+      if (error) {
+        applyFailure(error);
+        return;
+      }
+      redirecting = true; // the browser leaves this page on success
+    } catch (err) {
+      applyFailure(err);
+    } finally {
+      if (!redirecting) setLoading(false);
+    }
   };
 
   return (
@@ -67,45 +107,89 @@ export default function LoginPage() {
           <div className="p-8">
             <h1 className="mb-2 text-2xl font-semibold">Welcome Back</h1>
             <p className="mb-6 text-sm text-slate-600">
-              Sign in to continue building with CollabX.
+              Sign in to continue with LokNiti.
             </p>
 
-            <form onSubmit={handleLogin} className="space-y-4">
+            {formError && (
+              <div
+                role="alert"
+                aria-live="polite"
+                className="mb-4 rounded-sm border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              >
+                <p>{formError.message}</p>
+                {formError.action === "verifyEmail" && (
+                  <Link
+                    href="/verify-email"
+                    className="mt-1 inline-block font-medium underline"
+                  >
+                    Resend verification email
+                  </Link>
+                )}
+                {formError.action === "forgotPassword" && (
+                  <Link
+                    href="/forgot-password"
+                    className="mt-1 inline-block font-medium underline"
+                  >
+                    Forgot your password?
+                  </Link>
+                )}
+              </div>
+            )}
+
+            {/* noValidate: our own messages replace the browser's native
+                validation bubbles, which otherwise block submit silently. */}
+            <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div>
-                <label className="block font-normal text-sm mb-1">Email</label>
+                <label htmlFor="email" className="block font-normal text-sm mb-1">
+                  Email
+                </label>
                 <Input
+                  id="email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
-                    setErrors((prev) => ({ ...prev, email: "" }));
+                    clearError("email");
                   }}
                   placeholder="you@example.com"
                   disabled={loading}
-                  className={`${errors.email ? "border-red-500" : ""}`}
+                  aria-invalid={isInvalid("email")}
+                  aria-describedby={errors.email ? "email-error" : undefined}
+                  className={`${isInvalid("email") ? "border-red-500" : ""}`}
                 />
                 {errors.email && (
-                  <p className="mt-1 text-sm text-red-500">{errors.email}</p>
+                  <p id="email-error" className="mt-1 text-sm text-red-500">
+                    {errors.email}
+                  </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-normal mb-1">
+                <label htmlFor="password" className="block text-sm font-normal mb-1">
                   Password
                 </label>
                 <Input
+                  id="password"
+                  name="password"
                   type="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
-                    setErrors((prev) => ({ ...prev, password: "" }));
+                    clearError("password");
                   }}
                   placeholder="Enter your password :)"
                   disabled={loading}
-                  className={`${errors.password ? "border-red-500" : ""}`}
+                  aria-invalid={isInvalid("password")}
+                  aria-describedby={errors.password ? "password-error" : undefined}
+                  className={`${isInvalid("password") ? "border-red-500" : ""}`}
                 />
                 {errors.password && (
-                  <p className="mt-1 text-sm text-red-500">{errors.password}</p>
+                  <p id="password-error" className="mt-1 text-sm text-red-500">
+                    {errors.password}
+                  </p>
                 )}
               </div>
 
@@ -121,6 +205,7 @@ export default function LoginPage() {
               <Button
                 type="submit"
                 disabled={loading}
+                aria-busy={loading}
                 className="w-full rounded-sm bg-black text-white hover:bg-slate-800"
               >
                 {loading ? "Signing in..." : "Sign In"}
@@ -137,7 +222,7 @@ export default function LoginPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={handleGoogleSignin}
+                onClick={() => handleSocialSignin("google")}
                 disabled={loading}
                 className="w-full rounded-sm"
               >
@@ -146,7 +231,7 @@ export default function LoginPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={handleGithubSignin}
+                onClick={() => handleSocialSignin("github")}
                 disabled={loading}
                 className="w-full rounded-sm"
               >
@@ -170,14 +255,14 @@ export default function LoginPage() {
       <div className="relative hidden flex-col justify-between overflow-hidden bg-black px-14 py-14 text-white lg:flex">
         <div>
           <span className="text-sm font-medium uppercase tracking-[0.2em] text-white/50">
-            CollabX
+            LokNiti
           </span>
           <h2 className="mt-4 max-w-sm text-3xl font-semibold leading-tight">
-            Build software with knowledge, not guesswork.
+            Jan se Samadhan Tak — From citizens to solutions.
           </h2>
           <p className="mt-4 max-w-sm text-sm text-white/50">
-            Documentation, architecture, and database designs become a
-            searchable AI knowledge base for your entire project.
+            Report civic challenges, match them with student and industry teams,
+            and track verified impact from report to resolution.
           </p>
         </div>
 
@@ -186,8 +271,8 @@ export default function LoginPage() {
         </div>
 
         <div className="flex items-center justify-between text-xs text-white/30">
-          <span>© {new Date().getFullYear()} CollabX</span>
-          <span>architecture · schema · answers</span>
+          <span>© {new Date().getFullYear()} LokNiti</span>
+          <span>report · verify · resolve</span>
         </div>
       </div>
     </div>

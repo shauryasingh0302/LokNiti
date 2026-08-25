@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import { app } from "../../app";
 import db from "@repo/database";
@@ -29,13 +29,13 @@ describe("POST /api/marketplace/partners/:partnerId/offers", () => {
   });
 
   it("should return 401 if not authenticated", async () => {
-    const res = await request(app).post(/api/marketplace/partners//offers);
+    const res = await request(app).post(`/api/marketplace/partners/${partnerId}/offers`);
     expect(res.status).toBe(401);
   });
 
   it("should create an offer successfully", async () => {
     const res = await request(app)
-      .post(/api/marketplace/partners//offers)
+      .post(`/api/marketplace/partners/${partnerId}/offers`)
       .set("Cookie", adminCookie)
       .send({ project_id: projectId, offer_type: "funding", title: "New Offer", details: "Details", amount: 50 });
     
